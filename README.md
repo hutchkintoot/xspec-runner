@@ -227,6 +227,8 @@ with these versions; the first XSpec and Saxon-HE version listed is the plugin's
 
 Other versions may work but are not tested. Neither are Saxon-PE and Saxon-EE (see below).
 
+The plugin needs Maven 3.9 or later. From 0.9.0, CI runs the tests on both Maven 3.10 and Maven 3.9.
+
 Only the latest release gets bug fixes. From 1.0, a new major version starts when a new XSpec or Saxon
 version needs a change that breaks the previous one, and the previous major version still gets bug fixes in
 patch releases (for example 1.0.1 alongside 2.0.0).

@@ -46,8 +46,8 @@
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
 
-    <maven.api.version>3.9.9</maven.api.version>
-    <plugin.tools.version>3.15.1</plugin.tools.version>
+    <maven.api.version>3.10.3</maven.api.version>
+    <plugin.tools.version>3.16.0</plugin.tools.version>
     <saxon.version>13.1</saxon.version>
     <xspec.version>4.1.2</xspec.version>
     <junit.version>5.11.4</junit.version>
