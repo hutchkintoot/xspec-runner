@@ -61,3 +61,22 @@ jobs:
         run: sed -i 's#<saxon.version>[^<]*</saxon.version>#<saxon.version>12.9</saxon.version>#' pom.xml
       - name: Test on Saxon 12
         run: ./mvnw -B verify -Dmaven.main.skip
+
+  # The plugin is compiled against the Maven 3.10 API but its prerequisite is Maven 3.9, so this job compiles it
+  # with the wrapper's Maven 3.10, then runs the unit and integration tests on Maven 3.9 without recompiling.
+  # The integration tests run on the Maven that runs the build, hence the switch of the wrapper's distribution.
+  maven39:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+      - name: Compile on Maven 3.10
+        run: ./mvnw -B compile
+      - name: Switch the wrapper to Maven 3.9
+        run: sed -i 's#apache-maven/[^/]*/apache-maven-[^-]*-bin#apache-maven/3.9.16/apache-maven-3.9.16-bin#' .mvn/wrapper/maven-wrapper.properties
+      - name: Test on Maven 3.9
+        run: ./mvnw -B verify -Dmaven.main.skip
