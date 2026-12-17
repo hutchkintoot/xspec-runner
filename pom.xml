@@ -40,6 +40,7 @@
   <modules>
     <module>core</module>
     <module>maven-plugin</module>
+    <module>cli</module>
   </modules>
 
   <properties>
@@ -53,6 +54,7 @@
     <xspec.version>4.1.2</xspec.version>
     <junit.version>5.11.4</junit.version>
     <groovy.version>6.0.1</groovy.version>
+    <picocli.version>4.7.7</picocli.version>
   </properties>
 
   <dependencyManagement>
@@ -102,6 +104,12 @@
       </dependency>
 
       <dependency>
+        <groupId>info.picocli</groupId>
+        <artifactId>picocli</artifactId>
+        <version>${picocli.version}</version>
+      </dependency>
+
+      <dependency>
         <groupId>org.junit.jupiter</groupId>
         <artifactId>junit-jupiter</artifactId>
         <version>${junit.version}</version>
@@ -143,6 +151,16 @@
           <artifactId>maven-clean-plugin</artifactId>
           <version>3.4.0</version>
         </plugin>
+        <plugin>
+          <groupId>org.apache.maven.plugins</groupId>
+          <artifactId>maven-dependency-plugin</artifactId>
+          <version>3.11.0</version>
+        </plugin>
+        <plugin>
+          <groupId>org.apache.maven.plugins</groupId>
+          <artifactId>maven-assembly-plugin</artifactId>
+          <version>3.8.0</version>
+        </plugin>
       </plugins>
     </pluginManagement>
 
@@ -151,6 +169,7 @@
   <profiles>
     <!--
       Release to Maven Central: ./mvnw deploy -P release
+      Publishes the parent, xspec-runner-core and the plugin; xspec-runner-cli is left out (GitHub Releases only).
       Adds the sources and javadoc jars, signs every file with GPG and uploads the bundle to the Central Portal
       (server id "central" in settings.xml holds the Portal user token). The deploy workflow signs with
       -Dgpg.signer=bc and the key in MAVEN_GPG_KEY; locally the gpg executable and its agent are used.
@@ -215,6 +234,10 @@
               <!-- Publish as soon as Central has validated the upload; fail the build if validation fails -->
               <autoPublish>true</autoPublish>
               <waitUntil>validated</waitUntil>
+              <!-- The command-line runner is released as a zip on GitHub only -->
+              <excludeArtifacts>
+                <excludeArtifact>xspec-runner-cli</excludeArtifact>
+              </excludeArtifacts>
             </configuration>
           </plugin>
         </plugins>

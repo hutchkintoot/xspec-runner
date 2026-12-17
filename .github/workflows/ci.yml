@@ -26,6 +26,7 @@ jobs:
           name: test-reports
           path: |
             core/target/surefire-reports/
+            cli/target/surefire-reports/
             maven-plugin/target/it/*/build.log
             maven-plugin/target/it/*/target/xspec-reports/
 

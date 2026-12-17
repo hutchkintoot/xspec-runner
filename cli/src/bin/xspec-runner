@@ -1,0 +1,33 @@
+#!/bin/sh
+# Runs the XSpec runner with the jars in ../lib.
+#   JAVA_HOME  the Java to use (17 or later); otherwise java on the PATH
+#   JAVA_OPTS  options for the Java VM, such as -Xmx4g
+
+# Find the installation folder, following symbolic links to this script.
+script=$0
+while [ -h "$script" ]; do
+  link=$(ls -ld "$script" | sed 's/.*-> //')
+  case $link in
+    /*) script=$link ;;
+    *) script=$(dirname "$script")/$link ;;
+  esac
+done
+app_home=$(cd "$(dirname "$script")/.." && pwd -P) || exit 2
+
+if [ -n "$JAVA_HOME" ]; then
+  java="$JAVA_HOME/bin/java"
+else
+  java=java
+fi
+if ! command -v "$java" > /dev/null 2>&1; then
+  if [ -n "$JAVA_HOME" ]; then
+    echo "xspec-runner: JAVA_HOME is $JAVA_HOME, but it has no bin/java." >&2
+  else
+    echo "xspec-runner: Java not found. Install Java 17 or later, or set JAVA_HOME." >&2
+  fi
+  exit 2
+fi
+
+# JAVA_OPTS is split on spaces on purpose.
+# shellcheck disable=SC2086
+exec "$java" $JAVA_OPTS -cp "$app_home/lib/*" io.github.hutchkintoot.xspec.runner.cli.Main "$@"

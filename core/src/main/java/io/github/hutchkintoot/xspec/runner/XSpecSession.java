@@ -64,7 +64,9 @@ public final class XSpecSession {
         List<XSpecTest> tests;
         try {
             tests = TestDiscovery.discover(testDir, request.includes(), request.excludes(), request.test(),
-                    log::warn);
+                    request.files(), log::warn);
+        } catch (IllegalArgumentException e) {
+            throw new RunException(e.getMessage(), e);
         } catch (IOException e) {
             throw new RunException("Cannot search " + testDir + " for XSpec files", e);
         }

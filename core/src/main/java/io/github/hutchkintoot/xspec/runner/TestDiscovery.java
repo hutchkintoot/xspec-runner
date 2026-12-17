@@ -35,22 +35,50 @@ public final class TestDiscovery {
      */
     public static List<XSpecTest> discover(Path baseDir, Collection<String> includes, Collection<String> excludes,
             Collection<String> filters, Consumer<String> warnings) throws IOException {
-        if (!Files.isDirectory(baseDir)) {
-            return List.of();
-        }
-        List<PathMatcher> include = globs(includes);
-        List<PathMatcher> exclude = globs(excludes);
-        List<PathMatcher> filter = filterGlobs(filters);
+        return discover(baseDir, includes, excludes, filters, List.of(), warnings);
+    }
 
+    /**
+     * Like {@link #discover(Path, Collection, Collection, Collection, Consumer)}, but when {@code files} is not
+     * empty only those files are taken, whatever {@code includes} and {@code excludes} say, and the folder is not
+     * searched. They must lie below {@code baseDir}; {@code filters} still apply.
+     *
+     * @throws IllegalArgumentException when one of {@code files} is not below {@code baseDir}
+     */
+    public static List<XSpecTest> discover(Path baseDir, Collection<String> includes, Collection<String> excludes,
+            Collection<String> filters, Collection<Path> files, Consumer<String> warnings) throws IOException {
+        List<PathMatcher> filter = filterGlobs(filters);
         List<String> relativePaths;
-        try (Stream<Path> files = Files.walk(baseDir)) {
-            relativePaths = files
-                    .filter(Files::isRegularFile)
-                    .map(p -> toSlashPath(baseDir.relativize(p)))
-                    .filter(rel -> matchesAny(include, rel) && !matchesAny(exclude, rel))
+        if (files != null && !files.isEmpty()) {
+            Path base = baseDir.toAbsolutePath().normalize();
+            List<String> named = new ArrayList<>();
+            for (Path file : files) {
+                Path f = file.toAbsolutePath().normalize();
+                if (!f.startsWith(base) || f.equals(base)) {
+                    throw new IllegalArgumentException(file + " is not in the test folder " + base);
+                }
+                named.add(toSlashPath(base.relativize(f)));
+            }
+            relativePaths = named.stream()
                     .filter(rel -> filter.isEmpty() || matchesAny(filter, rel))
+                    .distinct()
                     .sorted()
                     .toList();
+        } else {
+            if (!Files.isDirectory(baseDir)) {
+                return List.of();
+            }
+            List<PathMatcher> include = globs(includes);
+            List<PathMatcher> exclude = globs(excludes);
+            try (Stream<Path> found = Files.walk(baseDir)) {
+                relativePaths = found
+                        .filter(Files::isRegularFile)
+                        .map(p -> toSlashPath(baseDir.relativize(p)))
+                        .filter(rel -> matchesAny(include, rel) && !matchesAny(exclude, rel))
+                        .filter(rel -> filter.isEmpty() || matchesAny(filter, rel))
+                        .sorted()
+                        .toList();
+            }
         }
 
         Map<String, List<String>> byId = new HashMap<>();
