@@ -66,86 +66,6 @@ mvn verify -DskipTests                       # skip (also -Dxspec.skip, -Dmaven.
 mvn xspec-runner:test                        # run the goal on its own
 ```
 
-## Command line
-
-From 0.9.0 the runner is also a command, `xspec-runner`, for projects that do not use Maven. It runs the same
-code as the plugin, with the same defaults and output. It needs Java 17 or later.
-
-Download `xspec-runner-<version>.zip` from the
-[GitHub releases](https://github.com/hutchkintoot/xspec-runner-maven-plugin/releases), unzip it and put its `bin`
-folder on the `PATH`, or call `bin/xspec-runner` (`bin\xspec-runner.cmd` on Windows) directly. The command is not
-on Maven Central.
-
-```sh
-xspec-runner                              # src/test/xspec in the current folder, as mvn verify does
-xspec-runner -j 4                         # four files at a time
-xspec-runner -t 'orders/**'               # only some files (name or glob, comma-separated)
-xspec-runner --coverage                   # also write coverage
-xspec-runner tests                        # search tests/ instead of src/test/xspec
-xspec-runner tests/orders.xspec           # run only these files
-xspec-runner -C ../project -o reports     # another project folder, reports in ../project/reports
-xspec-runner --help                       # all options
-```
-
-- **Defaults are the plugin's**, in the current folder or the one given with `-C`: tests in `src/test/xspec`,
-  [reports](#output) in `target/xspec-reports`, coverage of the stylesheets in `src/main`. Relative paths in
-  options are resolved against that folder too.
-- **Paths** after the options are either one folder to search instead of `src/test/xspec`, or XSpec files to
-  run. Named files run even when `--include` or `--exclude` would leave them out. Files outside
-  `src/test/xspec` are named, and get their [ids](#junit-xml), relative to the project folder.
-- **Output** is the plugin's log without Maven's `[INFO]` prefixes, all on standard output so that results stay
-  in order when piped. `-q` prints only warnings and failures, `-X` adds debug output.
-
-| Exit code | Meaning |
-|---|---|
-| `0` | All tests passed, or none were found, or `--ignore-failures` was given |
-| `1` | Tests failed or could not run, or no tests were found with `--fail-if-no-tests` |
-| `2` | Wrong options, or the run could not be set up (for example a broken Saxon configuration file) |
-
-The options match the plugin's [parameters](#configuration):
-
-| Option | Parameter |
-|---|---|
-| `[PATH...]` | `testSourceDirectory`, or the files to run |
-| `-C`, `--basedir` | the project folder |
-| `--include`, `--exclude` | `includes`, `excludes` |
-| `-t`, `--test` | `test` |
-| `-j`, `--threads` | `threads` |
-| `--fail-fast` | `failFast` |
-| `--ignore-failures` | `testFailureIgnore` |
-| `--fail-if-no-tests` | `failIfNoTests` |
-| `-o`, `--reports-dir` | `reportsDirectory` |
-| `--work-dir` | `workDirectory` |
-| `--no-html` | `htmlReports` set to `false` |
-| `--no-measure-time` | `measureTime` set to `false` |
-| `--coverage` | `coverage` |
-| `--coverage-source` | `coverageSourceDirectories` |
-| `--coverage-include`, `--coverage-exclude` | `coverageIncludes`, `coverageExcludes` |
-| `--catalog` | `catalogs` |
-| `--initializer` | `initializers` |
-| `--saxon-config` | `configurationFile` |
-| `--saxon-edition` | `saxonEdition` |
-| `--license` | `licenseFileLocation` |
-| `--xspec-home` | the XSpec version, see below |
-
-Options that take a list accept it comma-separated (`--exclude 'slow/**,wip/**'`) or repeated.
-
-### Libraries, Saxon and XSpec versions for the command
-
-The `lib` folder holds the jars the command runs with. Change them to change what the plugin gets from its
-`<dependencies>`:
-
-- **Extension functions:** put the library's jar, and the jars it needs, in `lib` and name its initializer, for
-  example `--initializer org.docbook.xsltng.extensions.Register` with the DocBook xslTNG jar.
-- **Saxon 12:** replace `lib/Saxon-HE-13.x.jar` with `Saxon-HE-12.9.jar`.
-- **Saxon-PE or Saxon-EE:** replace the Saxon-HE jar with the PE or EE jar and give the licence with `--license`,
-  or leave it where Saxon looks by itself. As in the plugin, only HE is tested.
-- **Another XSpec:** XSpec 4.1.2 is built into the command. To use another version, unpack XSpec's
-  `enduser-files` zip and point `--xspec-home` at the folder.
-
-`JAVA_HOME` chooses the Java to run with, and `JAVA_OPTS` passes options to it, for example
-`JAVA_OPTS=-Xmx4g`.
-
 ## Output
 
 Everything goes under `target/xspec-reports/` (`reportsDirectory`):
@@ -414,6 +334,86 @@ recordCoverage tools: [[parser: 'COBERTURA', pattern: 'target/xspec-reports/cove
 GitHub Actions: point any JUnit reporter (for example `mikepenz/action-junit-report`) at
 `target/xspec-reports/junit/TEST-*.xml`, and any Cobertura reader (for example Codecov) at
 `target/xspec-reports/coverage/cobertura.xml`.
+
+## Command line
+
+From 0.9.0 the runner is also a command, `xspec-runner`, for projects that do not use Maven. It runs the same
+code as the plugin, with the same defaults and output. It needs Java 17 or later.
+
+Download `xspec-runner-<version>.zip` from the
+[GitHub releases](https://github.com/hutchkintoot/xspec-runner-maven-plugin/releases), unzip it and put its `bin`
+folder on the `PATH`, or call `bin/xspec-runner` (`bin\xspec-runner.cmd` on Windows) directly. The command is not
+on Maven Central.
+
+```sh
+xspec-runner                              # src/test/xspec in the current folder, as mvn verify does
+xspec-runner -j 4                         # four files at a time
+xspec-runner -t 'orders/**'               # only some files (name or glob, comma-separated)
+xspec-runner --coverage                   # also write coverage
+xspec-runner tests                        # search tests/ instead of src/test/xspec
+xspec-runner tests/orders.xspec           # run only these files
+xspec-runner -C ../project -o reports     # another project folder, reports in ../project/reports
+xspec-runner --help                       # all options
+```
+
+- **Defaults are the plugin's**, in the current folder or the one given with `-C`: tests in `src/test/xspec`,
+  [reports](#output) in `target/xspec-reports`, coverage of the stylesheets in `src/main`. Relative paths in
+  options are resolved against that folder too.
+- **Paths** after the options are either one folder to search instead of `src/test/xspec`, or XSpec files to
+  run. Named files run even when `--include` or `--exclude` would leave them out. Files outside
+  `src/test/xspec` are named, and get their [ids](#junit-xml), relative to the project folder.
+- **Output** is the plugin's log without Maven's `[INFO]` prefixes, all on standard output so that results stay
+  in order when piped. `-q` prints only warnings and failures, `-X` adds debug output.
+
+| Exit code | Meaning |
+|---|---|
+| `0` | All tests passed, or none were found, or `--ignore-failures` was given |
+| `1` | Tests failed or could not run, or no tests were found with `--fail-if-no-tests` |
+| `2` | Wrong options, or the run could not be set up (for example a broken Saxon configuration file) |
+
+The options match the plugin's [parameters](#configuration):
+
+| Option | Parameter |
+|---|---|
+| `[PATH...]` | `testSourceDirectory`, or the files to run |
+| `-C`, `--basedir` | the project folder |
+| `--include`, `--exclude` | `includes`, `excludes` |
+| `-t`, `--test` | `test` |
+| `-j`, `--threads` | `threads` |
+| `--fail-fast` | `failFast` |
+| `--ignore-failures` | `testFailureIgnore` |
+| `--fail-if-no-tests` | `failIfNoTests` |
+| `-o`, `--reports-dir` | `reportsDirectory` |
+| `--work-dir` | `workDirectory` |
+| `--no-html` | `htmlReports` set to `false` |
+| `--no-measure-time` | `measureTime` set to `false` |
+| `--coverage` | `coverage` |
+| `--coverage-source` | `coverageSourceDirectories` |
+| `--coverage-include`, `--coverage-exclude` | `coverageIncludes`, `coverageExcludes` |
+| `--catalog` | `catalogs` |
+| `--initializer` | `initializers` |
+| `--saxon-config` | `configurationFile` |
+| `--saxon-edition` | `saxonEdition` |
+| `--license` | `licenseFileLocation` |
+| `--xspec-home` | the XSpec version, see below |
+
+Options that take a list accept it comma-separated (`--exclude 'slow/**,wip/**'`) or repeated.
+
+### Libraries, Saxon and XSpec versions for the command
+
+The `lib` folder holds the jars the command runs with. Change them to change what the plugin gets from its
+`<dependencies>`:
+
+- **Extension functions:** put the library's jar, and the jars it needs, in `lib` and name its initializer, for
+  example `--initializer org.docbook.xsltng.extensions.Register` with the DocBook xslTNG jar.
+- **Saxon 12:** replace `lib/Saxon-HE-13.x.jar` with `Saxon-HE-12.9.jar`.
+- **Saxon-PE or Saxon-EE:** replace the Saxon-HE jar with the PE or EE jar and give the licence with `--license`,
+  or leave it where Saxon looks by itself. As in the plugin, only HE is tested.
+- **Another XSpec:** XSpec 4.1.2 is built into the command. To use another version, unpack XSpec's
+  `enduser-files` zip and point `--xspec-home` at the folder.
+
+`JAVA_HOME` chooses the Java to run with, and `JAVA_OPTS` passes options to it, for example
+`JAVA_OPTS=-Xmx4g`.
 
 ## Not supported
 
