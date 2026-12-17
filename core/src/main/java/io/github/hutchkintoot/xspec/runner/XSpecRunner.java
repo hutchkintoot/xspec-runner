@@ -14,6 +14,7 @@ import java.util.Map;
 import javax.xml.stream.XMLStreamException;
 import javax.xml.transform.stream.StreamSource;
 
+import io.github.hutchkintoot.xspec.runner.SaxonEnvironment.SilentErrorReporter;
 import io.github.hutchkintoot.xspec.runner.SaxonEnvironment.Tool;
 import io.github.hutchkintoot.xspec.runner.coverage.CoverageTraceListener;
 import net.sf.saxon.event.StreamWriterToReceiver;
@@ -179,6 +180,7 @@ public final class XSpecRunner {
         XsltExecutable executable = xsltCompiler.compile(new StreamSource(compiled.toFile()));
 
         Xslt30Transformer runner = executable.load30();
+        runner.setErrorReporter(new SilentErrorReporter(e -> append(messages, e)));
         runner.setMessageHandler(m -> append(messages, m));
         runner.setBaseOutputURI(resultFile.toUri().toString());
         if (coverage) {
@@ -205,6 +207,7 @@ public final class XSpecRunner {
         XQueryExecutable executable = queryCompiler.compile(compiled.toFile());
 
         XQueryEvaluator evaluator = executable.load();
+        evaluator.setErrorReporter(new SilentErrorReporter(e -> append(messages, e)));
         evaluator.setTraceFunctionDestination(new Logger() {
             @Override
             public void println(String message, int severity) {
@@ -220,7 +223,7 @@ public final class XSpecRunner {
     /** Runs one of XSpec's compilers ({@code compile-*-tests.xsl}) on an XSpec file. */
     private void compileTests(Tool compilerTool, Path xspec, Path compiled, StringBuilder messages)
             throws SaxonApiException {
-        Xslt30Transformer compiler = env.tool(compilerTool).load30();
+        Xslt30Transformer compiler = env.load(compilerTool, e -> append(messages, e));
         compiler.setMessageHandler(m -> append(messages, m));
         if (options.measureTime()) {
             compiler.setStylesheetParameters(Map.of(new QName("measure-time"), new XdmAtomicValue(true)));
@@ -276,7 +279,7 @@ public final class XSpecRunner {
     }
 
     private String queryBinding(XdmNode description, StringBuilder messages) throws SaxonApiException {
-        Xslt30Transformer t = env.tool(Tool.SCHEMATRON_QUERY_BINDING).load30();
+        Xslt30Transformer t = env.load(Tool.SCHEMATRON_QUERY_BINDING, e -> append(messages, e));
         t.setMessageHandler(m -> append(messages, m));
         t.setGlobalContextItem(description.getParent());
         XdmValue value = t.callTemplate(null);
@@ -289,13 +292,13 @@ public final class XSpecRunner {
     private Path preprocessSchematron(XSpecTest test, Path work, String name, StringBuilder messages)
             throws SaxonApiException {
         Path schXsl = work.resolve(name + "-sch-preprocessed.xsl");
-        Xslt30Transformer toXslt = env.tool(Tool.SCHEMATRON_TO_XSLT).load30();
+        Xslt30Transformer toXslt = env.load(Tool.SCHEMATRON_TO_XSLT, e -> append(messages, e));
         toXslt.setMessageHandler(m -> append(messages, m));
         toXslt.transform(new StreamSource(test.file().toFile()), serializer(schXsl));
 
         XdmNode schXslDoc = env.processor().newDocumentBuilder().build(schXsl.toFile());
         Path schXspec = work.resolve(name + "-sch-preprocessed.xspec");
-        Xslt30Transformer toXspec = env.tool(Tool.SCHEMATRON_TO_XSPEC).load30();
+        Xslt30Transformer toXspec = env.load(Tool.SCHEMATRON_TO_XSPEC, e -> append(messages, e));
         toXspec.setMessageHandler(m -> append(messages, m));
         toXspec.setStylesheetParameters(Map.of(new QName("stylesheet-doc"), schXslDoc));
         toXspec.transform(new StreamSource(test.file().toFile()), serializer(schXspec));
@@ -304,7 +307,7 @@ public final class XSpecRunner {
 
     private XdmNode junitReport(XSpecTest test, XdmNode report, double seconds, String timestamp, String systemOut)
             throws SaxonApiException, IOException {
-        Xslt30Transformer t = env.tool(Tool.JUNIT_REPORT).load30();
+        Xslt30Transformer t = env.load(Tool.JUNIT_REPORT, w -> { });
         t.setMessageHandler(m -> { });
         Map<QName, XdmValue> params = new HashMap<>();
         params.put(new QName("id"), new XdmAtomicValue(test.id()));
@@ -331,7 +334,7 @@ public final class XSpecRunner {
             throws SaxonApiException, IOException {
         Path file = htmlFile(test, "");
         Files.createDirectories(file.getParent());
-        Xslt30Transformer t = env.tool(Tool.FORMAT_REPORT).load30();
+        Xslt30Transformer t = env.load(Tool.FORMAT_REPORT, w -> { });
         t.setMessageHandler(m -> { }); // only repeats the totals
         t.setStylesheetParameters(Map.of(new QName("inline-css"), new XdmAtomicValue("true")));
         t.applyTemplates(report, t.newSerializer(file.toFile()));
@@ -342,8 +345,8 @@ public final class XSpecRunner {
             Path file = htmlFile(test, "-coverage");
             Files.createDirectories(file.getParent());
             List<String> scope = options.coverageStylesheets();
-            Xslt30Transformer t = env.tool(scope == null ? Tool.COVERAGE_REPORT : Tool.COVERAGE_REPORT_IN_SCOPE)
-                    .load30();
+            Xslt30Transformer t = env.load(scope == null ? Tool.COVERAGE_REPORT : Tool.COVERAGE_REPORT_IN_SCOPE,
+                    e -> append(messages, e));
             t.setMessageHandler(m -> append(messages, m));
             Map<QName, XdmValue> params = new HashMap<>();
             params.put(new QName("inline-css"), new XdmAtomicValue("true"));

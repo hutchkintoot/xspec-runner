@@ -4,7 +4,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.ByteArrayOutputStream;
+import java.io.PrintStream;
 import java.io.StringReader;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -33,6 +36,23 @@ class SaxonEnvironmentTest {
         var result = env.newCompiler().compile(new StreamSource(new StringReader(CALLS_GREETING)))
                 .load30().callTemplate(null);
         assertEquals("hello from an initializer", result.itemAt(0).getStringValue());
+    }
+
+    @Test
+    void malformedDocumentIsReportedOnlyByTheException() throws Exception {
+        PrintStream originalErr = System.err;
+        ByteArrayOutputStream stderr = new ByteArrayOutputStream();
+        System.setErr(new PrintStream(stderr, true, StandardCharsets.UTF_8));
+        SaxonApiException e;
+        try {
+            SaxonEnvironment env = withInitializers();
+            e = assertThrows(SaxonApiException.class, () -> env.processor().newDocumentBuilder()
+                    .build(new StreamSource(new StringReader("<a><b></a>"), "urn:malformed")));
+        } finally {
+            System.setErr(originalErr);
+        }
+        assertEquals("", stderr.toString(StandardCharsets.UTF_8));
+        assertTrue(e.getMessage().contains("Error reported by XML parser"), e.getMessage());
     }
 
     @Test
