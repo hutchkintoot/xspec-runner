@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>io.github.hutchkintoot</groupId>
+    <artifactId>xspec-runner-parent</artifactId>
+    <version>0.9.0-SNAPSHOT</version>
+  </parent>
+
+  <artifactId>xspec-runner-cli</artifactId>
+
+  <name>XSpec Runner CLI</name>
+  <description>
+    The XSpec runner as a command: runs XSpec tests for XSLT, Schematron and XQuery without Maven. Released as a
+    zip on GitHub (bin/xspec-runner, lib/), not on Maven Central.
+  </description>
+
+  <properties>
+    <!-- Where the XSpec distribution is copied, to be bundled in the jar -->
+    <xspec.bundle.dir>${project.build.directory}/generated-resources/xspec</xspec.bundle.dir>
+  </properties>
+
+  <dependencies>
+    <dependency>
+      <groupId>${project.groupId}</groupId>
+      <artifactId>xspec-runner-core</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>info.picocli</groupId>
+      <artifactId>picocli</artifactId>
+    </dependency>
+
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter</artifactId>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <resources>
+      <resource>
+        <directory>src/main/resources</directory>
+        <filtering>true</filtering>
+      </resource>
+      <resource>
+        <directory>${xspec.bundle.dir}</directory>
+      </resource>
+    </resources>
+
+    <plugins>
+      <!-- Bundles the XSpec end-user zip in the jar, so the command needs no Maven repository -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-dependency-plugin</artifactId>
+        <executions>
+          <execution>
+            <id>bundle-xspec</id>
+            <phase>generate-resources</phase>
+            <goals>
+              <goal>copy</goal>
+            </goals>
+            <configuration>
+              <artifactItems>
+                <artifactItem>
+                  <groupId>io.xspec</groupId>
+                  <artifactId>xspec</artifactId>
+                  <version>${xspec.version}</version>
+                  <classifier>enduser-files</classifier>
+                  <type>zip</type>
+                  <outputDirectory>${xspec.bundle.dir}/io/github/hutchkintoot/xspec/runner/cli</outputDirectory>
+                  <destFileName>xspec.zip</destFileName>
+                </artifactItem>
+              </artifactItems>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+
+      <!-- target/xspec-runner-<version>.zip: bin/ launchers and lib/ jars -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-assembly-plugin</artifactId>
+        <executions>
+          <execution>
+            <id>dist</id>
+            <phase>package</phase>
+            <goals>
+              <goal>single</goal>
+            </goals>
+            <configuration>
+              <descriptors>
+                <descriptor>src/assembly/dist.xml</descriptor>
+              </descriptors>
+              <finalName>xspec-runner-${project.version}</finalName>
+              <appendAssemblyId>false</appendAssemblyId>
+              <!-- The zip is for GitHub Releases, not for the Maven repository -->
+              <attach>false</attach>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+    </plugins>
+  </build>
+</project>

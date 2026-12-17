@@ -14,6 +14,8 @@ import java.util.Objects;
  * @param includes                 globs of the files to run
  * @param excludes                 globs of files not to run
  * @param test                     names or globs that limit the run, empty for all
+ * @param files                    when not empty, run only these files (below the test folder), whatever the
+ *                                 includes and excludes say
  * @param threads                  a number or a multiple of the CPU cores such as {@code 1C}
  * @param failFast                 stop at the first file that fails or cannot run
  * @param reportsDirectory         where {@code junit/}, {@code html/} and {@code coverage/} are written
@@ -33,7 +35,7 @@ import java.util.Objects;
  * @param toolVersion              the runner's version, written into the Cobertura report
  */
 public record RunRequest(Path basedir, Path testSourceDirectory, List<String> includes, List<String> excludes,
-        List<String> test, String threads, boolean failFast, Path reportsDirectory, Path workDirectory,
+        List<String> test, List<Path> files, String threads, boolean failFast, Path reportsDirectory, Path workDirectory,
         boolean htmlReports, boolean measureTime, boolean coverage, List<Path> coverageSourceDirectories,
         List<String> coverageIncludes, List<String> coverageExcludes, List<Path> catalogs, List<String> initializers,
         Path configurationFile, String saxonEdition, Path licenseFile, XSpecSource xspec, String toolVersion) {
@@ -49,6 +51,7 @@ public record RunRequest(Path basedir, Path testSourceDirectory, List<String> in
         includes = includes == null || includes.isEmpty() ? DEFAULT_INCLUDES : List.copyOf(includes);
         excludes = excludes == null ? List.of() : List.copyOf(excludes);
         test = test == null ? List.of() : List.copyOf(test);
+        files = files == null ? List.of() : files.stream().map(p -> resolve(base, p, null)).toList();
         threads = threads == null ? "1C" : threads;
         reportsDirectory = resolve(basedir, reportsDirectory, "target/xspec-reports");
         workDirectory = resolve(basedir, workDirectory, "target/xspec");
@@ -81,6 +84,7 @@ public record RunRequest(Path basedir, Path testSourceDirectory, List<String> in
         private List<String> includes;
         private List<String> excludes;
         private List<String> test;
+        private List<Path> files;
         private String threads;
         private boolean failFast;
         private Path reportsDirectory;
@@ -107,6 +111,7 @@ public record RunRequest(Path basedir, Path testSourceDirectory, List<String> in
         public Builder includes(List<String> v) { includes = v; return this; }
         public Builder excludes(List<String> v) { excludes = v; return this; }
         public Builder test(List<String> v) { test = v; return this; }
+        public Builder files(List<Path> v) { files = v; return this; }
         public Builder threads(String v) { threads = v; return this; }
         public Builder failFast(boolean v) { failFast = v; return this; }
         public Builder reportsDirectory(Path v) { reportsDirectory = v; return this; }
@@ -125,7 +130,7 @@ public record RunRequest(Path basedir, Path testSourceDirectory, List<String> in
         public Builder toolVersion(String v) { toolVersion = v; return this; }
 
         public RunRequest build() {
-            return new RunRequest(basedir, testSourceDirectory, includes, excludes, test, threads, failFast,
+            return new RunRequest(basedir, testSourceDirectory, includes, excludes, test, files, threads, failFast,
                     reportsDirectory, workDirectory, htmlReports, measureTime, coverage, coverageSourceDirectories,
                     coverageIncludes, coverageExcludes, catalogs, initializers, configurationFile, saxonEdition,
                     licenseFile, xspec, toolVersion);

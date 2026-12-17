@@ -2,6 +2,7 @@ package io.github.hutchkintoot.xspec.runner;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -24,6 +25,24 @@ class TestDiscoveryTest {
         assertEquals("transform", TestDiscovery.idFor("transform.xspec"));
         assertEquals("my_dir.a_b", TestDiscovery.idFor("my dir/a.b.xspec"));
         assertEquals("noext", TestDiscovery.idFor("noext"));
+    }
+
+    @Test
+    void namedFilesAreTakenExactlyWhateverTheIncludesSay() throws IOException {
+        touch("a/test.xspec");
+        touch("b/a/test.xspec");
+        touch("c/other.xml");
+        List<XSpecTest> tests = TestDiscovery.discover(dir, List.of("**/*.xspec"), List.of("c/**"), List.of(),
+                List.of(dir.resolve("a/test.xspec"), dir.resolve("c/other.xml"), dir.resolve("a/../a/test.xspec")),
+                w -> { });
+        assertEquals(List.of("a/test.xspec", "c/other.xml"), tests.stream().map(XSpecTest::relativePath).toList());
+        assertEquals(List.of("a.test", "c.other"), tests.stream().map(XSpecTest::id).toList());
+    }
+
+    @Test
+    void namedFilesMustBeInTheTestFolder() {
+        assertThrows(IllegalArgumentException.class, () -> TestDiscovery.discover(dir.resolve("sub"), List.of(),
+                List.of(), List.of(), List.of(dir.resolve("x.xspec")), w -> { }));
     }
 
     @Test
