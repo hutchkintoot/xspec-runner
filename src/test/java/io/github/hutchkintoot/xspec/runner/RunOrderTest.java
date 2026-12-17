@@ -41,7 +41,7 @@ class RunOrderTest {
     void savesTimesAndKeepsThoseOfFilesNotRun() throws Exception {
         XSpecTest ran = test("dir/ran.xspec", 10);
         XSpecTest notRun = test("not-run.xspec", 10);
-        Path file = dir.resolve("work/" + XSpecTestMojo.TIMINGS_FILE);
+        Path file = dir.resolve("work/" + XSpecSession.TIMINGS_FILE);
 
         RunOrder.save(file, Map.of("dir/ran.xspec", 9.0, "other.xspec", 2.5), List.of(
                 new TestResult(ran, 1, 0, 0, 0, 1.25, null, "", null, null, false),
