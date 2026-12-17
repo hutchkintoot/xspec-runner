@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>io.github.hutchkintoot</groupId>
+    <artifactId>xspec-runner-parent</artifactId>
+    <version>0.9.0-SNAPSHOT</version>
+  </parent>
+
+  <artifactId>xspec-runner-core</artifactId>
+
+  <name>XSpec Runner Core</name>
+  <description>
+    The XSpec runner behind the XSpec Runner Maven Plugin: runs XSpec tests for XSLT, Schematron and XQuery in
+    parallel and writes JUnit XML, HTML and Cobertura XML reports. Has no dependency on Maven.
+  </description>
+
+  <dependencies>
+    <dependency>
+      <groupId>net.sf.saxon</groupId>
+      <artifactId>Saxon-HE</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>io.xspec</groupId>
+      <artifactId>xspec</artifactId>
+      <classifier>enduser-files</classifier>
+      <type>zip</type>
+    </dependency>
+
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter</artifactId>
+    </dependency>
+  </dependencies>
+</project>
