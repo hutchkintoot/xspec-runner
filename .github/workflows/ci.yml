@@ -81,3 +81,73 @@ jobs:
         run: sed -i 's#apache-maven/[^/]*/apache-maven-[^-]*-bin#apache-maven/3.9.16/apache-maven-3.9.16-bin#' .mvn/wrapper/maven-wrapper.properties
       - name: Test on Maven 3.9
         run: ./mvnw -B verify -Dmaven.main.skip
+
+  # Builds the command-line zip and runs its launchers as a user would: bin/xspec-runner on Linux (also through
+  # a symbolic link), bin\xspec-runner.cmd on Windows from a folder with spaces and brackets in its name and a
+  # JAVA_HOME with brackets, the case that breaks parenthesised blocks in batch files.
+  cli-dist:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+
+      - name: Build the zip
+        if: runner.os != 'Windows'
+        run: ./mvnw -B -pl cli -am package -DskipTests
+      - name: Build the zip
+        if: runner.os == 'Windows'
+        run: .\mvnw.cmd -B -pl cli -am package -DskipTests
+
+      - name: Run bin/xspec-runner
+        if: runner.os != 'Windows'
+        run: |
+          dist="$RUNNER_TEMP/dist"
+          unzip -q cli/target/xspec-runner-*.zip -d "$dist"
+          ln -s "$(echo "$dist"/xspec-runner-*/bin/xspec-runner)" "$RUNNER_TEMP/xspec-runner"
+          runner="$RUNNER_TEMP/xspec-runner"
+          it=maven-plugin/src/it
+          check() {
+            expected=$1; shift
+            set +e; "$runner" "$@"; code=$?; set -e
+            if [ "$code" -ne "$expected" ]; then echo "::error::exit $code, expected $expected: $*"; exit 1; fi
+          }
+          check 0 -V
+          check 0 -C "$it/simple-xslt"
+          check 0 -C "$it/coverage" --coverage
+          test -f "$it/coverage/target/xspec-reports/coverage/cobertura.xml"
+          check 1 -C "$it/failing-test" -q
+          check 2 --no-such-option
+          JAVA_HOME=/nowhere check 2 -V
+
+      - name: Run bin\xspec-runner.cmd
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $dist = Join-Path $env:RUNNER_TEMP 'xspec runner (test)'
+          Expand-Archive -Path (Get-Item cli\target\xspec-runner-*.zip).FullName -DestinationPath $dist
+          $runner = (Get-Item "$dist\xspec-runner-*\bin\xspec-runner.cmd").FullName
+          $jdk = Join-Path $env:RUNNER_TEMP 'jdk (x86)'
+          New-Item -ItemType Junction -Path $jdk -Target $env:JAVA_HOME | Out-Null
+          $env:JAVA_HOME = $jdk
+          $it = 'maven-plugin\src\it'
+          function Check([int] $expected, [string[]] $arguments) {
+            & $runner @arguments
+            if ($LASTEXITCODE -ne $expected) { throw "exit $LASTEXITCODE, expected ${expected}: $arguments" }
+          }
+          Check 0 @('-V')
+          Check 0 @('-C', "$it\simple-xslt")
+          Check 0 @('-C', "$it\coverage", '--coverage')
+          if (-not (Test-Path "$it\coverage\target\xspec-reports\coverage\cobertura.xml")) { throw 'no cobertura.xml' }
+          Check 1 @('-C', "$it\failing-test", '-q')
+          Check 2 @('--no-such-option')
+          $env:JAVA_HOME = 'C:\nowhere'
+          Check 2 @('-V')
+          exit 0

@@ -1,7 +1,9 @@
 name: Deploy
 
 # Pushing a tag such as v0.3.0 builds, tests, signs and uploads that version to
-# Maven Central. The tag must match the version in pom.xml.
+# Maven Central (parent, core and plugin), then attaches the command-line zip
+# to the tag's GitHub release, creating a draft release if there is none yet.
+# The tag must match the version in pom.xml.
 #
 # Central publishes the upload as soon as it has validated it; this job fails
 # if Central rejects it. Published releases can never be changed or removed.
@@ -53,3 +55,37 @@ jobs:
           CENTRAL_TOKEN_PASSWORD: ${{ secrets.CENTRAL_TOKEN_PASSWORD }}
           MAVEN_GPG_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
           MAVEN_GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+
+      - name: Keep the command-line zip for the GitHub release
+        uses: actions/upload-artifact@v7
+        with:
+          name: cli-zip
+          path: cli/target/xspec-runner-*.zip
+          if-no-files-found: error
+
+  # Release notes are written by hand: an existing release only gets the zip attached (replacing one of the
+  # same name), and a missing one is created as a draft to write up and publish.
+  github-release:
+    needs: deploy
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: cli-zip
+
+      - name: Attach the command-line zip to the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="${TAG#v}"
+          zip="xspec-runner-$version.zip"
+          sha256sum "$zip" > "$zip.sha256"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release upload "$TAG" "$zip" "$zip.sha256" --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$TAG" "$zip" "$zip.sha256" --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
+              --title "$version" --notes "Draft created by the Deploy workflow: write the release notes, then publish."
+          fi

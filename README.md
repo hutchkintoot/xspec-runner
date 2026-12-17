@@ -2,7 +2,8 @@
 
 [![CI](https://github.com/hutchkintoot/xspec-runner-maven-plugin/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/hutchkintoot/xspec-runner-maven-plugin/actions/workflows/ci.yml)
 
-Runs [XSpec](https://github.com/xspec/xspec) tests for **XSLT**, **Schematron** and **XQuery** from Maven.
+Runs [XSpec](https://github.com/xspec/xspec) tests for **XSLT**, **Schematron** and **XQuery** from Maven,
+or without Maven from the [command line](#command-line).
 
 What it does differently:
 
@@ -64,6 +65,86 @@ mvn verify -Dxspec.failFast                  # stop at the first failing file
 mvn verify -DskipTests                       # skip (also -Dxspec.skip, -Dmaven.test.skip)
 mvn xspec-runner:test                        # run the goal on its own
 ```
+
+## Command line
+
+From 0.9.0 the runner is also a command, `xspec-runner`, for projects that do not use Maven. It runs the same
+code as the plugin, with the same defaults and output. It needs Java 17 or later.
+
+Download `xspec-runner-<version>.zip` from the
+[GitHub releases](https://github.com/hutchkintoot/xspec-runner-maven-plugin/releases), unzip it and put its `bin`
+folder on the `PATH`, or call `bin/xspec-runner` (`bin\xspec-runner.cmd` on Windows) directly. The command is not
+on Maven Central.
+
+```sh
+xspec-runner                              # src/test/xspec in the current folder, as mvn verify does
+xspec-runner -j 4                         # four files at a time
+xspec-runner -t 'orders/**'               # only some files (name or glob, comma-separated)
+xspec-runner --coverage                   # also write coverage
+xspec-runner tests                        # search tests/ instead of src/test/xspec
+xspec-runner tests/orders.xspec           # run only these files
+xspec-runner -C ../project -o reports     # another project folder, reports in ../project/reports
+xspec-runner --help                       # all options
+```
+
+- **Defaults are the plugin's**, in the current folder or the one given with `-C`: tests in `src/test/xspec`,
+  [reports](#output) in `target/xspec-reports`, coverage of the stylesheets in `src/main`. Relative paths in
+  options are resolved against that folder too.
+- **Paths** after the options are either one folder to search instead of `src/test/xspec`, or XSpec files to
+  run. Named files run even when `--include` or `--exclude` would leave them out. Files outside
+  `src/test/xspec` are named, and get their [ids](#junit-xml), relative to the project folder.
+- **Output** is the plugin's log without Maven's `[INFO]` prefixes, all on standard output so that results stay
+  in order when piped. `-q` prints only warnings and failures, `-X` adds debug output.
+
+| Exit code | Meaning |
+|---|---|
+| `0` | All tests passed, or none were found, or `--ignore-failures` was given |
+| `1` | Tests failed or could not run, or no tests were found with `--fail-if-no-tests` |
+| `2` | Wrong options, or the run could not be set up (for example a broken Saxon configuration file) |
+
+The options match the plugin's [parameters](#configuration):
+
+| Option | Parameter |
+|---|---|
+| `[PATH...]` | `testSourceDirectory`, or the files to run |
+| `-C`, `--basedir` | the project folder |
+| `--include`, `--exclude` | `includes`, `excludes` |
+| `-t`, `--test` | `test` |
+| `-j`, `--threads` | `threads` |
+| `--fail-fast` | `failFast` |
+| `--ignore-failures` | `testFailureIgnore` |
+| `--fail-if-no-tests` | `failIfNoTests` |
+| `-o`, `--reports-dir` | `reportsDirectory` |
+| `--work-dir` | `workDirectory` |
+| `--no-html` | `htmlReports` set to `false` |
+| `--no-measure-time` | `measureTime` set to `false` |
+| `--coverage` | `coverage` |
+| `--coverage-source` | `coverageSourceDirectories` |
+| `--coverage-include`, `--coverage-exclude` | `coverageIncludes`, `coverageExcludes` |
+| `--catalog` | `catalogs` |
+| `--initializer` | `initializers` |
+| `--saxon-config` | `configurationFile` |
+| `--saxon-edition` | `saxonEdition` |
+| `--license` | `licenseFileLocation` |
+| `--xspec-home` | the XSpec version, see below |
+
+Options that take a list accept it comma-separated (`--exclude 'slow/**,wip/**'`) or repeated.
+
+### Libraries, Saxon and XSpec versions for the command
+
+The `lib` folder holds the jars the command runs with. Change them to change what the plugin gets from its
+`<dependencies>`:
+
+- **Extension functions:** put the library's jar, and the jars it needs, in `lib` and name its initializer, for
+  example `--initializer org.docbook.xsltng.extensions.Register` with the DocBook xslTNG jar.
+- **Saxon 12:** replace `lib/Saxon-HE-13.x.jar` with `Saxon-HE-12.9.jar`.
+- **Saxon-PE or Saxon-EE:** replace the Saxon-HE jar with the PE or EE jar and give the licence with `--license`,
+  or leave it where Saxon looks by itself. As in the plugin, only HE is tested.
+- **Another XSpec:** XSpec 4.1.2 is built into the command. To use another version, unpack XSpec's
+  `enduser-files` zip and point `--xspec-home` at the folder.
+
+`JAVA_HOME` chooses the Java to run with, and `JAVA_OPTS` passes options to it, for example
+`JAVA_OPTS=-Xmx4g`.
 
 ## Output
 
@@ -227,7 +308,9 @@ with these versions; the first XSpec and Saxon-HE version listed is the plugin's
 
 Other versions may work but are not tested. Neither are Saxon-PE and Saxon-EE (see below).
 
-The plugin needs Maven 3.9 or later. From 0.9.0, CI runs the tests on both Maven 3.10 and Maven 3.9.
+The plugin needs Maven 3.9 or later. From 0.9.0, CI runs the tests on both Maven 3.10 and Maven 3.9. The
+[command-line runner](#command-line), also from 0.9.0, is tested with the same XSpec, Saxon and Java versions as
+the plugin, and its launchers on Linux and Windows.
 
 Only the latest release gets bug fixes. From 1.0, a new major version starts when a new XSpec or Saxon
 version needs a change that breaks the previous one, and the previous major version still gets bug fixes in
@@ -359,6 +442,9 @@ The build has two modules under a parent pom (`xspec-runner-parent`):
    The Deploy workflow builds, signs and uploads the release to the Central Portal, which publishes it once
    it passes validation. It shows up on Maven Central within about half an hour, and can never be changed or
    removed afterwards. Uploads are listed on [central.sonatype.com](https://central.sonatype.com/publishing/deployments).
+   It then attaches the command-line zip (`xspec-runner-<version>.zip` and its `.sha256`) to the GitHub release
+   of the tag. If there is no release yet, it creates a draft release with the zip: write the notes there and
+   publish it.
 3. In another pull request, move the poms to the next `-SNAPSHOT` version the same way.
 
 To check the release build locally without uploading anything, run it on a non-SNAPSHOT version (signing
