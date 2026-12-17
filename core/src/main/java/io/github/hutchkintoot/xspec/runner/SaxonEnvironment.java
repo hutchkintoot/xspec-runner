@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
 
 import javax.xml.transform.TransformerException;
 import javax.xml.transform.stream.StreamSource;
@@ -17,8 +18,12 @@ import io.github.hutchkintoot.xspec.runner.coverage.NodePositionFunctions;
 import net.sf.saxon.lib.CatalogResourceResolver;
 import net.sf.saxon.lib.Feature;
 import net.sf.saxon.lib.Initializer;
+import net.sf.saxon.lib.Logger;
+import net.sf.saxon.lib.StandardErrorReporter;
 import net.sf.saxon.s9api.Processor;
 import net.sf.saxon.s9api.SaxonApiException;
+import net.sf.saxon.s9api.XmlProcessingError;
+import net.sf.saxon.s9api.Xslt30Transformer;
 import net.sf.saxon.s9api.XsltCompiler;
 import net.sf.saxon.s9api.XsltExecutable;
 import org.xmlresolver.ResolverFeature;
@@ -139,6 +144,11 @@ public final class SaxonEnvironment {
             resolver.setFeature(ResolverFeature.CATALOG_FILES, files);
             processor.setConfigurationProperty(Feature.RESOURCE_RESOLVER, resolver);
         }
+        // Saxon's default error reporter writes to System.err, out of reach of the runner's log: a malformed document
+        // that a test or coverage reads (doc(), a document builder) would be reported there and again by the runner.
+        // Every reporter Saxon makes by default is silent instead; the error still reaches the runner as the
+        // exception that ends the work. Set before the initializers, so that one can still choose otherwise.
+        processor.getUnderlyingConfiguration().setErrorReporterFactory(config -> new SilentErrorReporter(w -> { }));
         for (String initializer : settings.initializers()) {
             initialize(initializer.trim());
         }
@@ -194,6 +204,43 @@ public final class SaxonEnvironment {
         return processor.newXsltCompiler();
     }
 
+    /**
+     * A fresh transformer for {@code tool}, whose warnings go to {@code warnings} instead of {@code System.err}.
+     */
+    public Xslt30Transformer load(Tool tool, Consumer<XmlProcessingError> warnings) throws SaxonApiException {
+        Xslt30Transformer transformer = tool(tool).load30();
+        transformer.setErrorReporter(new SilentErrorReporter(warnings));
+        return transformer;
+    }
+
+    /**
+     * Saxon's standard error reporter, which writes nothing: warnings go to {@code warnings}, and errors are
+     * dropped, as they also reach the caller as an exception. It stays a {@link StandardErrorReporter} because
+     * Saxon then words a parse error as {@code SXXP0003 Error reported by XML parser: ...} instead of the raw SAX
+     * exception. A reporter records the latest error, so make one per transformer, query or parse.
+     */
+    public static final class SilentErrorReporter extends StandardErrorReporter {
+
+        private final Consumer<XmlProcessingError> warnings;
+
+        public SilentErrorReporter(Consumer<XmlProcessingError> warnings) {
+            this.warnings = warnings;
+            setLogger(new Logger() {
+                @Override
+                public void println(String message, int severity) {
+                }
+            });
+        }
+
+        @Override
+        public void report(XmlProcessingError error) {
+            if (error.isWarning()) {
+                warnings.accept(error);
+            }
+            super.report(error);
+        }
+    }
+
     /** The compiled tool stylesheet, compiled on first use and then shared. */
     public XsltExecutable tool(Tool tool) throws SaxonApiException {
         XsltExecutable executable = tools.get(tool);
@@ -212,6 +259,20 @@ public final class SaxonEnvironment {
 
     private XsltExecutable compileTool(Tool tool) throws SaxonApiException {
         XsltCompiler compiler = newCompiler();
+        StringBuilder errors = new StringBuilder();
+        compiler.setErrorReporter(e -> {
+            if (!e.isWarning()) {
+                errors.append(System.lineSeparator()).append(e.getMessage());
+            }
+        });
+        try {
+            return compileTool(tool, compiler);
+        } catch (SaxonApiException e) {
+            throw errors.isEmpty() ? e : new SaxonApiException("Cannot compile " + tool.path + ":" + errors, e);
+        }
+    }
+
+    private XsltExecutable compileTool(Tool tool, XsltCompiler compiler) throws SaxonApiException {
         Path location = xspec.resolve(tool.path);
         if (!tool.bundled()) {
             return compiler.compile(new StreamSource(location.toFile()));

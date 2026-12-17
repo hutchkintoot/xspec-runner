@@ -136,7 +136,7 @@ public final class CoverageAggregator {
     }
 
     private XdmNode lineStatuses(XdmNode trace, List<String> stylesheetUris) throws SaxonApiException {
-        Xslt30Transformer t = env.tool(Tool.COVERAGE_LINES).load30();
+        Xslt30Transformer t = env.load(Tool.COVERAGE_LINES, w -> { });
         t.setMessageHandler(m -> { });
         if (!stylesheetUris.isEmpty()) {
             List<XdmAtomicValue> values = stylesheetUris.stream().map(XdmAtomicValue::new).toList();

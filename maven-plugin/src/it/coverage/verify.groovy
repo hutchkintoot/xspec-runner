@@ -32,6 +32,8 @@ assert new File(basedir, 'target/xspec-reports/html/main-coverage.html').isFile(
 def log = new File(basedir, 'build.log').text
 assert log.contains('Line coverage: ')
 assert log.contains('Could not compute coverage of ') && log.contains('broken.xsl')
+// reported once, as a Maven warning: Saxon prints nothing of its own to stderr (issue #42)
+assert !log.contains('Error on line')
 def index = new File(basedir, 'target/xspec-reports/html/index.html').text
 assert index.contains('href="main-coverage.html"') && index.contains('Line coverage')
 return true

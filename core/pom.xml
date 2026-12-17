@@ -35,4 +35,30 @@
       <artifactId>junit-jupiter</artifactId>
     </dependency>
   </dependencies>
+  <build>
+    <plugins>
+      <!-- Sets ${io.xspec:xspec:zip:enduser-files} to the zip's path, for tests that run XSpec's own stylesheets -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-dependency-plugin</artifactId>
+        <executions>
+          <execution>
+            <id>xspec-zip-path</id>
+            <goals>
+              <goal>properties</goal>
+            </goals>
+          </execution>
+        </executions>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-surefire-plugin</artifactId>
+        <configuration>
+          <systemPropertyVariables>
+            <xspec.zip>${io.xspec:xspec:zip:enduser-files}</xspec.zip>
+          </systemPropertyVariables>
+        </configuration>
+      </plugin>
+    </plugins>
+  </build>
 </project>
