@@ -234,7 +234,8 @@
             <extensions>true</extensions>
             <configuration>
               <publishingServerId>central</publishingServerId>
-              <deploymentName>${project.artifactId} ${project.version}</deploymentName>
+              <!-- One name for the whole upload: with ${project.artifactId} the last module built would name it -->
+              <deploymentName>xspec-runner-maven-plugin ${project.version}</deploymentName>
               <!-- Publish as soon as Central has validated the upload; fail the build if validation fails -->
               <autoPublish>true</autoPublish>
               <waitUntil>validated</waitUntil>
