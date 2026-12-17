@@ -340,18 +340,26 @@ GitHub Actions: point any JUnit reporter (for example `mikepenz/action-junit-rep
 ## Building
 
 ```sh
-./mvnw verify  # unit tests and the integration tests in src/it (maven-invoker-plugin)
+./mvnw verify  # unit tests and the integration tests in maven-plugin/src/it (maven-invoker-plugin)
 ```
+
+The build has two modules under a parent pom (`xspec-runner-parent`):
+
+| Module | Artifact | Content |
+|---|---|---|
+| `core/` | `xspec-runner-core` | The runner itself, with no dependency on Maven: test discovery, the parallel run, the JUnit, HTML and Cobertura reports, and the unit tests |
+| `maven-plugin/` | `xspec-runner-maven-plugin` | The `test` goal, which passes its parameters to the core, and the integration tests |
 
 ## Releasing
 
-1. In a pull request, set the version in `pom.xml` and in the usage example in this README to the release
-   (for example `0.3.0`) and merge it.
+1. In a pull request, set the version in every pom
+   (`./mvnw versions:set -DnewVersion=0.3.0 -DgenerateBackupPoms=false`) and in the usage example in this README
+   to the release (for example `0.3.0`) and merge it.
 2. Tag the merge and push the tag: `git tag -a v0.3.0 -m "Release 0.3.0" && git push origin v0.3.0`.
    The Deploy workflow builds, signs and uploads the release to the Central Portal, which publishes it once
    it passes validation. It shows up on Maven Central within about half an hour, and can never be changed or
    removed afterwards. Uploads are listed on [central.sonatype.com](https://central.sonatype.com/publishing/deployments).
-3. In another pull request, move `pom.xml` to the next `-SNAPSHOT` version.
+3. In another pull request, move the poms to the next `-SNAPSHOT` version the same way.
 
 To check the release build locally without uploading anything, run it on a non-SNAPSHOT version (signing
 uses your gpg agent):

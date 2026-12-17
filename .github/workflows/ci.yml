@@ -25,9 +25,9 @@ jobs:
         with:
           name: test-reports
           path: |
-            target/surefire-reports/
-            target/it/*/build.log
-            target/it/*/target/xspec-reports/
+            core/target/surefire-reports/
+            maven-plugin/target/it/*/build.log
+            maven-plugin/target/it/*/target/xspec-reports/
 
   # The plugin is compiled for Java 17, the lowest version it supports. A separate job rather than a
   # matrix on "test", whose check name is required by the "Protect main" ruleset.
@@ -45,7 +45,7 @@ jobs:
 
   # Users can run the plugin on Saxon 12 by overriding its Saxon-HE dependency, so this job compiles against
   # Saxon 13, as the release is, then runs the unit and integration tests on Saxon 12 without recompiling.
-  # The integration tests read the Saxon version from the plugin's own pom, hence the edit rather than a -D.
+  # The integration tests read the Saxon version from the parent pom, hence the edit rather than a -D.
   saxon12:
     runs-on: ubuntu-latest
     steps:
