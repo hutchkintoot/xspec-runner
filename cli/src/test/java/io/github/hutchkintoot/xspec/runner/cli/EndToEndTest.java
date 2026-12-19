@@ -43,8 +43,23 @@ class EndToEndTest {
         assertEquals(1, run.code(), run.out());
         assertTrue(run.out().contains("<<< FAILURE!"), run.out());
         assertTrue(run.out().contains("There are XSpec test failures"), run.out());
+        // A failure is printed at its x:expect, for editors and terminals to link to.
+        assertTrue(run.out().contains("  src/test/xspec/add.xspec:6:5: failed: add is the sum: Expected Result: 3"),
+                run.out());
 
         assertEquals(0, run("-C", project.toString(), "--ignore-failures", "-q").code());
+    }
+
+    @Test
+    void scenarioAtRunsOneScenario() throws IOException {
+        Path project = fixture("failing-test");
+        MainTest.Run run = run("-C", project.toString(), "--scenario-at", "src/test/xspec/add.xspec:8");
+        assertEquals(0, run.code(), run.out() + run.err());
+        assertTrue(run.out().contains("Tests run: 2, Failures: 0, Errors: 0, Skipped: 1"), run.out());
+
+        MainTest.Run bad = run("-C", project.toString(), "--scenario-at", "src/test/xspec/add.xspec");
+        assertEquals(2, bad.code());
+        assertTrue(bad.err().contains("FILE:LINE"), bad.err());
     }
 
     @Test
@@ -54,6 +69,7 @@ class EndToEndTest {
         assertEquals(1, run.code(), run.out());
         assertTrue(Files.isRegularFile(project.resolve("target/xspec-reports/junit/TEST-ok.xml")));
         assertTrue(Files.readString(project.resolve("target/xspec-reports/junit/TEST-broken.xml")).contains("<error"));
+        assertTrue(run.out().contains("  src/main/xsl/broken.xsl:"), run.out());
     }
 
     @Test

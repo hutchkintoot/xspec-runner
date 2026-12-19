@@ -7,11 +7,15 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
+import java.net.URI;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
 import javax.xml.stream.XMLStreamException;
+import javax.xml.transform.SourceLocator;
+import javax.xml.transform.TransformerException;
 import javax.xml.transform.stream.StreamSource;
 
 import io.github.hutchkintoot.xspec.runner.SaxonEnvironment.SilentErrorReporter;
@@ -24,7 +28,9 @@ import net.sf.saxon.s9api.QName;
 import net.sf.saxon.s9api.SaxonApiException;
 import net.sf.saxon.s9api.Serializer;
 import net.sf.saxon.s9api.XdmAtomicValue;
+import net.sf.saxon.s9api.Location;
 import net.sf.saxon.s9api.XdmDestination;
+import net.sf.saxon.s9api.XdmMap;
 import net.sf.saxon.s9api.XdmNode;
 import net.sf.saxon.s9api.XdmNodeKind;
 import net.sf.saxon.s9api.XdmValue;
@@ -72,7 +78,49 @@ public final class XSpecRunner {
      *                    stylesheet it reaches, as XSpec does
      */
     public record Options(Path workDir, Path reportsDir, boolean htmlReports, boolean coverage, boolean measureTime,
-            String hostname, List<String> coverageStylesheets) {
+            String hostname, List<String> coverageStylesheets, ScenarioAt scenarioAt) {
+
+        public Options(Path workDir, Path reportsDir, boolean htmlReports, boolean coverage, boolean measureTime,
+                String hostname, List<String> coverageStylesheets) {
+            this(workDir, reportsDir, htmlReports, coverage, measureTime, hostname, coverageStylesheets, null);
+        }
+    }
+
+    /**
+     * Runs only the scenario written at a line: the others are reported as pending (XSpec's
+     * {@code force-focus}).
+     *
+     * @param file the XSpec file, or a file it imports
+     * @param line 1-based line of the scenario's start tag, or of a line inside it
+     */
+    public record ScenarioAt(Path file, int line) {
+
+        public ScenarioAt {
+            file = file.toAbsolutePath().normalize();
+        }
+
+        /** Parses {@code FILE:LINE}, with {@code FILE} relative to {@code basedir}. */
+        public static ScenarioAt parse(String value, Path basedir) {
+            int colon = value == null ? -1 : value.lastIndexOf(':');
+            if (colon <= 0) {
+                throw new IllegalArgumentException("Expected FILE:LINE, not '" + value + "'");
+            }
+            int line;
+            try {
+                line = Integer.parseInt(value.substring(colon + 1).trim());
+            } catch (NumberFormatException e) {
+                throw new IllegalArgumentException("Expected FILE:LINE, not '" + value + "'");
+            }
+            if (line < 1) {
+                throw new IllegalArgumentException("The line in '" + value + "' must be 1 or more");
+            }
+            return new ScenarioAt(basedir.resolve(value.substring(0, colon)), line);
+        }
+
+        @Override
+        public String toString() {
+            return file + ":" + line;
+        }
     }
 
     private enum Kind { XSLT, SCHEMATRON, XQUERY, XPROC, UNKNOWN }
@@ -102,6 +150,8 @@ public final class XSpecRunner {
         String timestamp = LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS).toString();
         StringBuilder messages = new StringBuilder();
         StringBuilder compileErrors = new StringBuilder();
+        List<Problem> problems = new ArrayList<>();
+        SourceMap sourceMap = SourceMap.empty();
         try {
             Path work = workDir(test);
             Files.createDirectories(work);
@@ -117,12 +167,16 @@ public final class XSpecRunner {
                         + "x:description/@stylesheet, @schematron or @query)", timestamp);
             }
 
+            sourceMap = SourceMap.orEmpty(env, test.file());
+            String forceFocus = forceFocus(test, sourceMap, messages);
+
             Path resultFile = work.resolve(name + "-result.xml");
             boolean coverage = options.coverage() && kind == Kind.XSLT;
             Path traceFile = coverage ? work.resolve(name + "-coverage.xml") : null;
             XdmNode report;
             if (kind == Kind.XQUERY) {
-                report = runXQuery(test.file(), work, name, resultFile, messages, compileErrors);
+                report = runXQuery(test.file(), work, name, resultFile, forceFocus, messages, compileErrors,
+                        problems);
             } else {
                 Path xspecToCompile = test.file();
                 if (kind == Kind.SCHEMATRON) {
@@ -133,13 +187,15 @@ public final class XSpecRunner {
                     }
                     xspecToCompile = preprocessSchematron(test, work, name, messages);
                 }
-                report = runXslt(test, xspecToCompile, work, name, resultFile, traceFile, messages, compileErrors);
+                report = runXslt(test, xspecToCompile, work, name, resultFile, traceFile, forceFocus, messages,
+                        compileErrors, problems);
             }
             env.processor().writeXdmValue(report, serializer(resultFile));
 
             double seconds = seconds(start);
-            XdmNode junit = junitReport(test, report, seconds, timestamp, messages.toString());
+            XdmNode junit = junitReport(test, report, sourceMap, seconds, timestamp, messages.toString());
             XdmNode suites = documentElement(junit);
+            problems.addAll(failures(test, junit, sourceMap));
             int tests = intAttribute(suites, "tests");
             int failures = intAttribute(suites, "failures");
             int skipped = intAttribute(suites, "skipped");
@@ -151,7 +207,8 @@ public final class XSpecRunner {
                 }
             }
             return new TestResult(test, tests, failures, 0, skipped, seconds(start), null, messages.toString(),
-                    traceFile != null && Files.isRegularFile(traceFile) ? traceFile : null, null, false);
+                    traceFile != null && Files.isRegularFile(traceFile) ? traceFile : null, null, false, null,
+                    problems);
         } catch (Exception | LinkageError e) {
             String error = describe(e);
             if (!compileErrors.isEmpty()) {
@@ -162,22 +219,21 @@ public final class XSpecRunner {
             } catch (Exception writeFailure) {
                 messages.append("Could not write JUnit report: ").append(writeFailure).append('\n');
             }
+            if (problems.stream().noneMatch(p -> p.kind() == Problem.Kind.ERROR)) {
+                problems.add(errorProblem(test, e, error));
+            }
             return new TestResult(test, 1, 0, 1, 0, seconds(start), error, messages.toString(), null, null, false,
-                    e);
+                    e, problems);
         }
     }
 
     /** Compiles the XSpec file into a stylesheet and runs it; returns XSpec's report. */
     private XdmNode runXslt(XSpecTest test, Path xspecToCompile, Path work, String name, Path resultFile,
-            Path traceFile, StringBuilder messages, StringBuilder compileErrors) throws SaxonApiException {
-        Path compiled = work.resolve(name + "-compiled.xsl");
-        compileTests(Tool.COMPILE_XSLT_TESTS, xspecToCompile, compiled, messages);
-
+            Path traceFile, String forceFocus, StringBuilder messages, StringBuilder compileErrors,
+            List<Problem> problems) throws SaxonApiException {
         boolean coverage = traceFile != null;
-        XsltCompiler xsltCompiler = env.newCompiler();
-        xsltCompiler.setCompileWithTracing(coverage);
-        xsltCompiler.setErrorReporter(e -> reportCompileError(e, messages, compileErrors));
-        XsltExecutable executable = xsltCompiler.compile(new StreamSource(compiled.toFile()));
+        XsltExecutable executable = compileXslt(xspecToCompile, work.resolve(name + "-compiled.xsl"), coverage,
+                forceFocus, messages, compileErrors, problems);
 
         Xslt30Transformer runner = executable.load30();
         runner.setErrorReporter(new SilentErrorReporter(e -> append(messages, e)));
@@ -193,18 +249,34 @@ public final class XSpecRunner {
         return reportDestination.getXdmNode();
     }
 
+    /** XSpec's XSLT compiler on the XSpec file, then Saxon's on the stylesheet it makes. */
+    private XsltExecutable compileXslt(Path xspec, Path compiled, boolean tracing, String forceFocus,
+            StringBuilder messages, StringBuilder compileErrors, List<Problem> problems) throws SaxonApiException {
+        compileTests(Tool.COMPILE_XSLT_TESTS, xspec, compiled, forceFocus, messages);
+        XsltCompiler xsltCompiler = env.newCompiler();
+        xsltCompiler.setCompileWithTracing(tracing);
+        xsltCompiler.setErrorReporter(e -> reportCompileError(e, messages, compileErrors, problems));
+        return xsltCompiler.compile(new StreamSource(compiled.toFile()));
+    }
+
+    /** XSpec's XQuery compiler on the XSpec file, then Saxon's on the query it makes. */
+    private XQueryExecutable compileXQuery(Path xspec, Path compiled, String forceFocus, StringBuilder messages,
+            StringBuilder compileErrors, List<Problem> problems) throws SaxonApiException, IOException {
+        compileTests(Tool.COMPILE_XQUERY_TESTS, xspec, compiled, forceFocus, messages);
+        XQueryCompiler queryCompiler = env.processor().newXQueryCompiler();
+        queryCompiler.setErrorReporter(e -> reportCompileError(e, messages, compileErrors, problems));
+        return queryCompiler.compile(compiled.toFile());
+    }
+
     /**
      * Compiles the XSpec file into an XQuery main module and runs it; returns XSpec's report. {@code fn:trace}
      * output goes to the messages, as {@code xsl:message} output does for XSLT.
      */
-    private XdmNode runXQuery(Path xspec, Path work, String name, Path resultFile, StringBuilder messages,
-            StringBuilder compileErrors) throws SaxonApiException, IOException {
-        Path compiled = work.resolve(name + "-compiled.xq");
-        compileTests(Tool.COMPILE_XQUERY_TESTS, xspec, compiled, messages);
-
-        XQueryCompiler queryCompiler = env.processor().newXQueryCompiler();
-        queryCompiler.setErrorReporter(e -> reportCompileError(e, messages, compileErrors));
-        XQueryExecutable executable = queryCompiler.compile(compiled.toFile());
+    private XdmNode runXQuery(Path xspec, Path work, String name, Path resultFile, String forceFocus,
+            StringBuilder messages, StringBuilder compileErrors, List<Problem> problems)
+            throws SaxonApiException, IOException {
+        XQueryExecutable executable = compileXQuery(xspec, work.resolve(name + "-compiled.xq"), forceFocus,
+                messages, compileErrors, problems);
 
         XQueryEvaluator evaluator = executable.load();
         evaluator.setErrorReporter(new SilentErrorReporter(e -> append(messages, e)));
@@ -221,22 +293,156 @@ public final class XSpecRunner {
     }
 
     /** Runs one of XSpec's compilers ({@code compile-*-tests.xsl}) on an XSpec file. */
-    private void compileTests(Tool compilerTool, Path xspec, Path compiled, StringBuilder messages)
-            throws SaxonApiException {
+    private void compileTests(Tool compilerTool, Path xspec, Path compiled, String forceFocus,
+            StringBuilder messages) throws SaxonApiException {
         Xslt30Transformer compiler = env.load(compilerTool, e -> append(messages, e));
         compiler.setMessageHandler(m -> append(messages, m));
+        Map<QName, XdmValue> params = new HashMap<>();
         if (options.measureTime()) {
-            compiler.setStylesheetParameters(Map.of(new QName("measure-time"), new XdmAtomicValue(true)));
+            params.put(new QName("measure-time"), new XdmAtomicValue(true));
         }
+        if (forceFocus != null) {
+            params.put(new QName("force-focus"), new XdmAtomicValue(forceFocus));
+        }
+        compiler.setStylesheetParameters(params);
         compiler.transform(new StreamSource(xspec.toFile()), serializer(compiled));
     }
 
     private static void reportCompileError(XmlProcessingError e, StringBuilder messages,
-            StringBuilder compileErrors) {
+            StringBuilder compileErrors, List<Problem> problems) {
         append(messages, e);
         if (!e.isWarning()) {
             append(compileErrors, e);
         }
+        problems.add(problem(e));
+    }
+
+    /** A compiler error or warning as a {@link Problem}, at the place Saxon gives. */
+    static Problem problem(XmlProcessingError e) {
+        Location location = e.getLocation();
+        Path file = location == null ? null : toPath(location.getSystemId());
+        return new Problem(e.isWarning() ? Problem.Kind.WARNING : Problem.Kind.ERROR, "", file,
+                location == null ? 0 : Math.max(0, location.getLineNumber()),
+                location == null ? 0 : Math.max(0, location.getColumnNumber()), e.getMessage());
+    }
+
+    /** An error that stopped the run, at its place if Saxon knows it, else at the top of the XSpec file. */
+    private static Problem errorProblem(XSpecTest test, Throwable e, String message) {
+        for (Throwable t = e; t != null && t.getCause() != t; t = t.getCause()) {
+            SourceLocator locator = t instanceof XPathException x ? x.getLocator()
+                    : t instanceof TransformerException x ? x.getLocator() : null;
+            if (locator != null && locator.getSystemId() != null && toPath(locator.getSystemId()) != null) {
+                return new Problem(Problem.Kind.ERROR, "", toPath(locator.getSystemId()),
+                        Math.max(0, locator.getLineNumber()), Math.max(0, locator.getColumnNumber()), message);
+            }
+        }
+        return new Problem(Problem.Kind.ERROR, "", test.file(), 1, 1, message);
+    }
+
+    private static Path toPath(String uri) {
+        if (uri == null || !uri.startsWith("file:")) {
+            return null;
+        }
+        try {
+            return Path.of(URI.create(uri)).toAbsolutePath().normalize();
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    /**
+     * The value of XSpec's {@code force-focus} parameter for {@link Options#scenarioAt()}: the ids of the scenario
+     * at that place, or {@code null} to run every scenario (no {@code scenarioAt}, or none at that place).
+     */
+    private String forceFocus(XSpecTest test, SourceMap map, StringBuilder messages) {
+        ScenarioAt at = options.scenarioAt();
+        if (at == null) {
+            return null;
+        }
+        List<String> ids = map.scenarioIdsAt(at.file(), at.line());
+        if (ids.isEmpty()) {
+            messages.append("No scenario at ").append(at).append(" in ").append(test)
+                    .append("; running every scenario\n");
+            return null;
+        }
+        return String.join(" ", ids);
+    }
+
+    /**
+     * Checks an XSpec file without running it: XSpec compiles it, then Saxon compiles the stylesheet or query it
+     * makes (and so the stylesheet or query under test). Intermediate files go to {@link #workDir}.
+     *
+     * @return the errors and warnings, empty when the file compiles cleanly
+     */
+    public List<Problem> check(XSpecTest test) {
+        StringBuilder messages = new StringBuilder();
+        StringBuilder compileErrors = new StringBuilder();
+        List<Problem> problems = new ArrayList<>();
+        try {
+            Path work = workDir(test);
+            Files.createDirectories(work);
+            String name = test.baseName();
+            XdmNode description = documentElement(env.processor().newDocumentBuilder().build(test.file().toFile()));
+            switch (kindOf(description)) {
+                case XSLT -> compileXslt(test.file(), work.resolve(name + "-compiled.xsl"), false, null, messages,
+                        compileErrors, problems);
+                case XQUERY -> compileXQuery(test.file(), work.resolve(name + "-compiled.xq"), null, messages,
+                        compileErrors, problems);
+                case SCHEMATRON -> {
+                    if (!queryBinding(description, messages).toLowerCase().contains("xquery")) {
+                        Path xspec = preprocessSchematron(test, work, name, messages);
+                        compileXslt(xspec, work.resolve(name + "-compiled.xsl"), false, null, messages,
+                                compileErrors, problems);
+                    }
+                }
+                default -> {
+                    // XProc and unknown files are not checked.
+                }
+            }
+        } catch (Exception | LinkageError e) {
+            if (problems.stream().noneMatch(p -> p.kind() == Problem.Kind.ERROR)) {
+                problems.add(errorProblem(test, e, describe(e)));
+            }
+        }
+        return problems;
+    }
+
+    /** The failed test cases of a JUnit report, at the place of their {@code x:expect}. */
+    private List<Problem> failures(XSpecTest test, XdmNode junit, SourceMap map) {
+        List<Problem> failures = new ArrayList<>();
+        Path root = testRoot(test);
+        junit.select(net.sf.saxon.s9api.streams.Steps.descendant("testcase")).forEach(testcase -> {
+            XdmNode failure = null;
+            for (XdmNode child : testcase.children("failure")) {
+                failure = child;
+            }
+            if (failure == null) {
+                return;
+            }
+            String file = testcase.attribute("file");
+            Path path = file == null ? test.file() : root.resolve(file).normalize();
+            int line = intAttribute(testcase, "line");
+            int column = 0;
+            for (SourceMap.Entry e : map.entries()) {
+                if (e.line() == line && path.equals(e.file())) {
+                    column = e.column();
+                    break;
+                }
+            }
+            String message = failure.getStringValue().strip();
+            failures.add(new Problem(Problem.Kind.FAILURE, testcase.attribute("name"), path, line, column,
+                    message.isEmpty() ? failure.attribute("message") : message));
+        });
+        return failures;
+    }
+
+    /** The folder that {@link XSpecTest#relativePath()} is relative to. */
+    private static Path testRoot(XSpecTest test) {
+        Path root = test.file().toAbsolutePath().normalize().getParent();
+        for (int i = test.relativePath().split("/").length - 1; i > 0 && root != null; i--) {
+            root = root.getParent();
+        }
+        return root == null ? test.file().getParent() : root;
     }
 
     /**
@@ -305,8 +511,8 @@ public final class XSpecRunner {
         return schXspec;
     }
 
-    private XdmNode junitReport(XSpecTest test, XdmNode report, double seconds, String timestamp, String systemOut)
-            throws SaxonApiException, IOException {
+    private XdmNode junitReport(XSpecTest test, XdmNode report, SourceMap map, double seconds, String timestamp,
+            String systemOut) throws SaxonApiException, IOException {
         Xslt30Transformer t = env.load(Tool.JUNIT_REPORT, w -> { });
         t.setMessageHandler(m -> { });
         Map<QName, XdmValue> params = new HashMap<>();
@@ -318,6 +524,22 @@ public final class XSpecRunner {
             params.put(new QName("hostname"), new XdmAtomicValue(options.hostname()));
         }
         params.put(new QName("system-out"), new XdmAtomicValue(systemOut));
+        Map<XdmAtomicValue, XdmAtomicValue> lines = new HashMap<>();
+        Map<XdmAtomicValue, XdmAtomicValue> files = new HashMap<>();
+        Path root = testRoot(test);
+        Path self = test.file().toAbsolutePath().normalize();
+        for (SourceMap.Entry e : map.entries()) {
+            if (e.line() > 0) {
+                lines.put(new XdmAtomicValue(e.id()), new XdmAtomicValue(e.line()));
+            }
+            if (e.file() != null && !e.file().equals(self)) {
+                String path = e.file().startsWith(root) ? root.relativize(e.file()).toString() : e.file().toString();
+                files.put(new XdmAtomicValue(e.id()), new XdmAtomicValue(path.replace('\\', '/')));
+            }
+        }
+        params.put(new QName("root"), new XdmAtomicValue(root.toString()));
+        params.put(new QName("lines"), XdmMap.makeMap(lines));
+        params.put(new QName("files"), XdmMap.makeMap(files));
         t.setStylesheetParameters(params);
         XdmDestination destination = new XdmDestination();
         t.applyTemplates(report, destination);
@@ -394,6 +616,12 @@ public final class XSpecRunner {
             w.writeAttribute("hostname", options.hostname());
         }
         w.writeAttribute("file", test.relativePath());
+        w.writeStartElement("properties");
+        w.writeStartElement("property");
+        w.writeAttribute("name", "xspec.root");
+        w.writeAttribute("value", testRoot(test).toString());
+        w.writeEndElement();
+        w.writeEndElement();
         w.writeStartElement("testcase");
         w.writeAttribute("name", error != null ? "compile and run XSpec" : "XSpec file");
         w.writeAttribute("classname", test.id());

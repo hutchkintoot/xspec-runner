@@ -1,8 +1,10 @@
 name: Deploy
 
 # Pushing a tag such as v0.3.0 builds, tests, signs and uploads that version to
-# Maven Central (parent, core and plugin), then attaches the command-line zip
-# to the tag's GitHub release, creating a draft release if there is none yet.
+# Maven Central (parent, core and plugin), then attaches the command-line zip,
+# the xspec-tools jar (language server and runner, for editors) and its
+# xspec-runner launcher to the tag's GitHub release, creating a draft release
+# if there is none yet.
 # The tag must match the version in pom.xml.
 #
 # Central publishes the upload as soon as it has validated it; this job fails
@@ -56,15 +58,18 @@ jobs:
           MAVEN_GPG_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
           MAVEN_GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
 
-      - name: Keep the command-line zip for the GitHub release
+      - name: Keep the command-line zip, the xspec-tools jar and its launcher for the GitHub release
         uses: actions/upload-artifact@v7
         with:
-          name: cli-zip
-          path: cli/target/xspec-runner-*.zip
+          name: release-files
+          path: |
+            cli/target/xspec-runner-*.zip
+            lsp/target/xspec-tools-*-all.jar
+            lsp/src/bin/xspec-runner
           if-no-files-found: error
 
-  # Release notes are written by hand: an existing release only gets the zip attached (replacing one of the
-  # same name), and a missing one is created as a draft to write up and publish.
+  # Release notes are written by hand: an existing release only gets the files attached (replacing those of
+  # the same name), and a missing one is created as a draft to write up and publish.
   github-release:
     needs: deploy
     runs-on: ubuntu-latest
@@ -73,19 +78,24 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
-          name: cli-zip
+          name: release-files
 
-      - name: Attach the command-line zip to the GitHub release
+      # The artifact keeps the folders of the paths above (cli/target, lsp/target, lsp/src/bin).
+      - name: Attach the files to the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
           version="${TAG#v}"
           zip="xspec-runner-$version.zip"
+          jar="xspec-tools-$version-all.jar"
+          mv "cli/target/$zip" "lsp/target/$jar" lsp/src/bin/xspec-runner .
+          files="$zip $zip.sha256 $jar $jar.sha256 xspec-runner"
           sha256sum "$zip" > "$zip.sha256"
+          sha256sum "$jar" > "$jar.sha256"
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
-            gh release upload "$TAG" "$zip" "$zip.sha256" --clobber --repo "$GITHUB_REPOSITORY"
+            gh release upload "$TAG" $files --clobber --repo "$GITHUB_REPOSITORY"
           else
-            gh release create "$TAG" "$zip" "$zip.sha256" --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
+            gh release create "$TAG" $files --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
               --title "$version" --notes "Draft created by the Deploy workflow: write the release notes, then publish."
           fi

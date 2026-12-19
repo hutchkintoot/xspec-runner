@@ -14,6 +14,7 @@ import java.util.concurrent.Callable;
 import io.github.hutchkintoot.xspec.runner.RunException;
 import io.github.hutchkintoot.xspec.runner.RunRequest;
 import io.github.hutchkintoot.xspec.runner.RunSummary;
+import io.github.hutchkintoot.xspec.runner.XSpecRunner;
 import io.github.hutchkintoot.xspec.runner.XSpecSession;
 import io.github.hutchkintoot.xspec.runner.XSpecSource;
 import net.sf.saxon.s9api.Processor;
@@ -71,6 +72,12 @@ public final class Main implements Callable<Integer> {
             description = "Run only matching files: names (transform, transform.xspec) or globs on the relative "
                     + "path (orders/**).")
     List<String> test;
+
+    @Option(names = "--scenario-at", paramLabel = "FILE:LINE",
+            description = "Run only the scenario written at this line of FILE (or the nearest one starting before "
+                    + "it); the file's other scenarios are reported as pending. FILE is an XSpec file or one it "
+                    + "imports. Without PATH, runs FILE.")
+    String scenarioAt;
 
     @Option(names = {"-j", "--threads"}, paramLabel = "N",
             description = "How many files run at the same time: a number, or a multiple of the CPU cores such as "
@@ -225,6 +232,20 @@ public final class Main implements Callable<Integer> {
                 throw new ParameterException(spec.commandLine(), "No such file or folder: " + p);
             }
         }
+        XSpecRunner.ScenarioAt at = null;
+        if (scenarioAt != null) {
+            try {
+                at = XSpecRunner.ScenarioAt.parse(scenarioAt, base);
+            } catch (IllegalArgumentException e) {
+                throw new ParameterException(spec.commandLine(), "--scenario-at: " + e.getMessage());
+            }
+            if (!Files.isRegularFile(at.file())) {
+                throw new ParameterException(spec.commandLine(), "--scenario-at: no such file: " + at.file());
+            }
+            if (folder == null && files.isEmpty()) {
+                files.add(at.file());
+            }
+        }
         Path mavenTestDir = base.resolve("src/test/xspec");
         Path testDir = folder != null ? folder
                 : files.stream().allMatch(f -> f.startsWith(mavenTestDir)) ? mavenTestDir : base;
@@ -261,6 +282,7 @@ public final class Main implements Callable<Integer> {
                 .saxonEdition(saxonEdition)
                 .licenseFile(licenseFile)
                 .toolVersion(Version.properties().getProperty("version"))
+                .scenarioAt(at)
                 .build();
     }
 
