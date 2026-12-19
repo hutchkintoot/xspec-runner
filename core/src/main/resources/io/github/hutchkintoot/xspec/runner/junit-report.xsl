@@ -10,7 +10,12 @@
     testsuite/@name      = id / top-level scenario label
     testcase/@classname  = id
     testcase/@name       = labels of the enclosing scenarios and the test, separated by spaces
-    testcase/@file       = path of the XSpec file relative to the test folder
+    testcase/@file       = path of the XSpec file relative to the test folder, or of the imported XSpec file
+                           the expectation is written in
+    testcase/@line       = line of the x:expect in that file (when known)
+    testsuite/properties/property[@name = 'xspec.root']/@value
+                         = absolute path of the folder testcase/@file is relative to, so that editors can find
+                           the files
 
   The stylesheet is compiled with a system id inside the unpacked XSpec distribution (runner/), so the
   include below resolves to XSpec's own helpers.
@@ -30,6 +35,10 @@
     <xsl:param name="timestamp" as="xs:string?" select="()" />
     <xsl:param name="hostname" as="xs:string?" select="()" />
     <xsl:param name="system-out" as="xs:string?" select="()" />
+    <!-- Line, and file when not the tested XSpec file, of each scenario and expectation, by XSpec's id. -->
+    <xsl:param name="lines" as="map(xs:string, xs:integer)" select="map{}" />
+    <xsl:param name="files" as="map(xs:string, xs:string)" select="map{}" />
+    <xsl:param name="root" as="xs:string?" select="()" />
 
     <xsl:output method="xml" indent="yes" encoding="UTF-8" />
 
@@ -52,6 +61,7 @@
             <xsl:if test="empty(x:scenario)">
                 <testsuite name="{$id}" tests="0" failures="0" errors="0" skipped="0" time="0">
                     <xsl:call-template name="local:suite-attributes" />
+                    <xsl:call-template name="local:properties" />
                     <xsl:call-template name="local:system-out" />
                 </testsuite>
             </xsl:if>
@@ -67,6 +77,7 @@
                    skipped="{count($tests[x:is-pending-test(.)])}"
                    time="{local:seconds(local:elapsed(.))}">
             <xsl:call-template name="local:suite-attributes" />
+            <xsl:call-template name="local:properties" />
             <xsl:apply-templates select="descendant::x:test" mode="local:junit" />
             <xsl:if test="empty(preceding-sibling::x:scenario)">
                 <xsl:call-template name="local:system-out" />
@@ -82,8 +93,11 @@
         <xsl:variable name="elapsed" as="xs:decimal?" select="local:elapsed($scenario)" />
         <testcase name="{string-join($labels, ' ')}"
                   classname="{$id}"
-                  file="{$file}"
+                  file="{($files(string(@id)), $file)[1]}"
                   time="{local:seconds(if (exists($elapsed)) then $elapsed div count($scenario/x:test) else 0)}">
+            <xsl:for-each select="$lines(string(@id))">
+                <xsl:attribute name="line" select="." />
+            </xsl:for-each>
             <xsl:choose>
                 <xsl:when test="x:is-pending-test(.)">
                     <skipped message="{(@pending[normalize-space()], 'pending')[1]}" />
@@ -115,6 +129,14 @@
             <xsl:attribute name="hostname" select="$hostname" />
         </xsl:if>
         <xsl:attribute name="file" select="$file" />
+    </xsl:template>
+
+    <xsl:template name="local:properties" as="element(properties)?">
+        <xsl:if test="exists($root)">
+            <properties>
+                <property name="xspec.root" value="{$root}" />
+            </properties>
+        </xsl:if>
     </xsl:template>
 
     <xsl:template name="local:system-out" as="element(system-out)?">

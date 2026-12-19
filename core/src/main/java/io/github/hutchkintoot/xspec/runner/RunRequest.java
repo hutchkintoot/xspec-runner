@@ -38,7 +38,8 @@ public record RunRequest(Path basedir, Path testSourceDirectory, List<String> in
         List<String> test, List<Path> files, String threads, boolean failFast, Path reportsDirectory, Path workDirectory,
         boolean htmlReports, boolean measureTime, boolean coverage, List<Path> coverageSourceDirectories,
         List<String> coverageIncludes, List<String> coverageExcludes, List<Path> catalogs, List<String> initializers,
-        Path configurationFile, String saxonEdition, Path licenseFile, XSpecSource xspec, String toolVersion) {
+        Path configurationFile, String saxonEdition, Path licenseFile, XSpecSource xspec, String toolVersion,
+        XSpecRunner.ScenarioAt scenarioAt) {
 
     public static final List<String> DEFAULT_INCLUDES = List.of("**/*.xspec");
     public static final List<String> DEFAULT_COVERAGE_INCLUDES = List.of("**/*.xsl", "**/*.xslt");
@@ -101,6 +102,7 @@ public record RunRequest(Path basedir, Path testSourceDirectory, List<String> in
         private String saxonEdition;
         private Path licenseFile;
         private String toolVersion;
+        private XSpecRunner.ScenarioAt scenarioAt;
 
         private Builder(Path basedir, XSpecSource xspec) {
             this.basedir = basedir;
@@ -128,12 +130,13 @@ public record RunRequest(Path basedir, Path testSourceDirectory, List<String> in
         public Builder saxonEdition(String v) { saxonEdition = v; return this; }
         public Builder licenseFile(Path v) { licenseFile = v; return this; }
         public Builder toolVersion(String v) { toolVersion = v; return this; }
+        public Builder scenarioAt(XSpecRunner.ScenarioAt v) { scenarioAt = v; return this; }
 
         public RunRequest build() {
             return new RunRequest(basedir, testSourceDirectory, includes, excludes, test, files, threads, failFast,
                     reportsDirectory, workDirectory, htmlReports, measureTime, coverage, coverageSourceDirectories,
                     coverageIncludes, coverageExcludes, catalogs, initializers, configurationFile, saxonEdition,
-                    licenseFile, xspec, toolVersion);
+                    licenseFile, xspec, toolVersion, scenarioAt);
         }
     }
 }

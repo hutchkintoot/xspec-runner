@@ -1,6 +1,7 @@
 package io.github.hutchkintoot.xspec.runner;
 
 import java.nio.file.Path;
+import java.util.List;
 
 /**
  * The outcome of running one XSpec file.
@@ -17,10 +18,24 @@ import java.nio.file.Path;
  * @param unsupported   why the file was not run (e.g. an XQuery test), or {@code null}
  * @param skippedAfterFailure the file was not run because another file failed first and fail-fast is on
  * @param cause         the exception that stopped the run, when {@code errors > 0}, or {@code null}
+ * @param problems      the failed expectations, and the compiler's errors and warnings, each at its place in the
+ *                      source where known
  */
 public record TestResult(XSpecTest test, int tests, int failures, int errors, int skipped, double seconds,
         String error, String messages, Path coverageTrace, String unsupported, boolean skippedAfterFailure,
-        Throwable cause) {
+        Throwable cause, List<Problem> problems) {
+
+    public TestResult {
+        problems = problems == null ? List.of() : List.copyOf(problems);
+    }
+
+    /** A result with no located problems. */
+    public TestResult(XSpecTest test, int tests, int failures, int errors, int skipped, double seconds,
+            String error, String messages, Path coverageTrace, String unsupported, boolean skippedAfterFailure,
+            Throwable cause) {
+        this(test, tests, failures, errors, skipped, seconds, error, messages, coverageTrace, unsupported,
+                skippedAfterFailure, cause, List.of());
+    }
 
     /** A result with no exception attached. */
     public TestResult(XSpecTest test, int tests, int failures, int errors, int skipped, double seconds,

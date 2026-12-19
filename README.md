@@ -90,8 +90,11 @@ For `orders/v2/transform.xspec`:
 <testsuites name="orders.v2.transform" tests="3" failures="1" errors="0" skipped="0" time="0.412">
   <testsuite name="orders.v2.transform / totals" tests="3" failures="1" errors="0" skipped="0" time="0.020"
              timestamp="2026-12-05T13:27:11" hostname="build-7" file="orders/v2/transform.xspec">
+    <properties>
+      <property name="xspec.root" value="/home/me/project/src/test/xspec"/>
+    </properties>
     <testcase name="totals with a discount subtracts it" classname="orders.v2.transform"
-              file="orders/v2/transform.xspec" time="0.010">
+              file="orders/v2/transform.xspec" line="27" time="0.010">
       <failure message="expect assertion failed" type="xspec.AssertionFailure">Expected Result: 90</failure>
     </testcase>
     …
@@ -103,6 +106,9 @@ For `orders/v2/transform.xspec`:
 - There is one `testsuite` per top-level scenario. Each `testcase` name is made of the labels of its enclosing
   scenarios followed by the label of its `x:expect`.
 - Pending scenarios and expectations are written as `<skipped>`.
+- From 0.10.0, `line` is the line of the test case's `x:expect`. For an expectation written in a file that
+  `x:import` brings in, `file` names that file. The `xspec.root` property is the folder that `file` is relative
+  to, so that editors can find the files (see [Editors](#editors)).
 - An XSpec file that cannot be compiled or run (for example, a syntax error in the stylesheet) becomes one
   `testcase` with an `<error>` holding the compiler messages. The remaining files still run.
 - XProc XSpec files, and Schematron files with an XQuery query binding, are reported as skipped.
@@ -353,6 +359,7 @@ xspec-runner --coverage                   # also write coverage
 xspec-runner tests                        # search tests/ instead of src/test/xspec
 xspec-runner tests/orders.xspec           # run only these files
 xspec-runner -C ../project -o reports     # another project folder, reports in ../project/reports
+xspec-runner --scenario-at tests/orders.xspec:42   # only the scenario on (or around) line 42
 xspec-runner --help                       # all options
 ```
 
@@ -363,7 +370,12 @@ xspec-runner --help                       # all options
   run. Named files run even when `--include` or `--exclude` would leave them out. Files outside
   `src/test/xspec` are named, and get their [ids](#junit-xml), relative to the project folder.
 - **Output** is the plugin's log without Maven's `[INFO]` prefixes, all on standard output so that results stay
-  in order when piped. `-q` prints only warnings and failures, `-X` adds debug output.
+  in order when piped. `-q` prints only warnings and failures, `-X` adds debug output. Each failed expectation and
+  each located compile error gets a line `path:line:column: failed: …` (or `error: …`), with the path relative to
+  the project folder, which editors and terminals link to the place.
+- **One scenario:** `--scenario-at FILE:LINE` runs only the scenario that starts on that line of `FILE` (an XSpec
+  file or one it imports), or the nearest one that starts before it. The file's other scenarios are reported as
+  pending, through XSpec's own `force-focus`. Without paths, it runs `FILE`.
 
 | Exit code | Meaning |
 |---|---|
@@ -396,6 +408,7 @@ The options match the plugin's [parameters](#configuration):
 | `--saxon-edition` | `saxonEdition` |
 | `--license` | `licenseFileLocation` |
 | `--xspec-home` | the XSpec version, see below |
+| `--scenario-at` | none: for editors, see above |
 
 Options that take a list accept it comma-separated (`--exclude 'slow/**,wip/**'`) or repeated.
 
@@ -415,6 +428,49 @@ The `lib` folder holds the jars the command runs with. Change them to change wha
 `JAVA_HOME` chooses the Java to run with, and `JAVA_OPTS` passes options to it, for example
 `JAVA_OPTS=-Xmx4g`.
 
+## Editors
+
+`xspec-tools-<version>-all.jar`, also on the [GitHub releases](https://github.com/hutchkintoot/xspec-runner-maven-plugin/releases),
+holds the command and an XSpec language server, for editors. It needs Java 21 or later and bundles Saxon-HE 12.9
+(the version [xslt-tools](https://github.com/hutchkintoot/xslt-tools) uses, which the language server reads the
+stylesheets under test with).
+
+```sh
+java -jar xspec-tools-<version>-all.jar [options] [PATH...]   # the command, as above
+java -jar xspec-tools-<version>-all.jar lsp                   # the language server, on stdin and stdout
+```
+
+The `xspec-runner` file next to it on the release is a launcher for the jar: it uses `$XSPEC_TOOLS_JAR`, then
+a jar next to it, then the newest of `~/.local/share/xspec-tools/xspec-tools.jar` and the jar the
+[Zed extension](https://github.com/hutchkintoot/zed-xspec) downloaded. `JAVA` chooses the java binary, and
+`XSPEC_JVM_OPTS` replaces the default JVM options (`-Xss8m -XX:+UseSerialGC`).
+
+The language server, `xspec-ls`, gives for `.xspec` files:
+
+- **Diagnostics** from XSpec's RELAX NG schema as you type, and from XSpec's and Saxon's compilers when a file
+  is opened or saved, so that errors in the stylesheet under test show too (on the attribute that names it).
+- **Results of the last run**: failed expectations appear on their `x:expect`. They are read from the JUnit
+  reports in `target/xspec-reports/junit` (anywhere below the workspace), whatever ran the tests: `mvn verify`,
+  the command or an editor task. Only reports from 0.10.0 on name their files (see [JUnit XML](#junit-xml)).
+- **Completion and hover** for XSpec's elements and attributes, and for the functions, named templates and modes
+  of the stylesheet under test and the helper stylesheets in `x:call/@function`, `x:call/@template` and
+  `x:context/@mode`, with their signatures and documentation.
+- **Go to definition** from `@stylesheet`, `@schematron`, `@query-at` and `@href` to the file, from function,
+  template and mode names to their declaration, and from `x:like` to the shared scenario. An **outline** of the
+  scenarios and expectations.
+
+Includes, imports and `@href` values are followed through the project's XML catalogs, which it finds like
+xslt-tools does (`.zed/xslt.json` or `.xslt/scenarios.json`, else `XML_CATALOG_FILES`). Initialization options:
+
+| Option | Default | |
+|---|---|---|
+| `validateDelayMs` | `300` | Wait after a change before validating |
+| `loadExtensions` | `false` | Run the project's Saxon initializers (from the same files) when compiling tests. Off by default, as it runs the project's code as soon as an XSpec file is opened |
+| `reportsDirectories` | | More reports folders to read results from (their `junit/` folder), for `-o` or `reportsDirectory` |
+
+The server unpacks the bundled XSpec in `$XDG_CACHE_HOME/xspec-tools` (else `~/.cache/xspec-tools`), and
+compiles tests there.
+
 ## Not supported
 
 - XProc XSpec tests, and Schematron with an XQuery binding (XQS). Both are reported as skipped.
@@ -426,12 +482,14 @@ The `lib` folder holds the jars the command runs with. Change them to change wha
 ./mvnw verify  # unit tests and the integration tests in maven-plugin/src/it (maven-invoker-plugin)
 ```
 
-The build has two modules under a parent pom (`xspec-runner-parent`):
+The build has these modules under a parent pom (`xspec-runner-parent`):
 
 | Module | Artifact | Content |
 |---|---|---|
 | `core/` | `xspec-runner-core` | The runner itself, with no dependency on Maven: test discovery, the parallel run, the JUnit, HTML and Cobertura reports, and the unit tests |
 | `maven-plugin/` | `xspec-runner-maven-plugin` | The `test` goal, which passes its parameters to the core, and the integration tests |
+| `cli/` | `xspec-runner-cli` | The [command](#command-line) and its zip |
+| `lsp/` | `xspec-tools` | The [language server](#editors) and the all-in-one jar. Built only on Java 21 or later (profile `lsp`) |
 
 ## Releasing
 
@@ -442,9 +500,10 @@ The build has two modules under a parent pom (`xspec-runner-parent`):
    The Deploy workflow builds, signs and uploads the release to the Central Portal, which publishes it once
    it passes validation. It shows up on Maven Central within about half an hour, and can never be changed or
    removed afterwards. Uploads are listed on [central.sonatype.com](https://central.sonatype.com/publishing/deployments).
-   It then attaches the command-line zip (`xspec-runner-<version>.zip` and its `.sha256`) to the GitHub release
-   of the tag. If there is no release yet, it creates a draft release with the zip: write the notes there and
-   publish it.
+   It then attaches the command-line zip (`xspec-runner-<version>.zip`), the editors' jar
+   (`xspec-tools-<version>-all.jar`), each with its `.sha256`, and the `xspec-runner` launcher to the GitHub
+   release of the tag. If there is no release yet, it creates a draft release with them: write the notes there
+   and publish it.
 3. In another pull request, move the poms to the next `-SNAPSHOT` version the same way.
 
 To check the release build locally without uploading anything, run it on a non-SNAPSHOT version (signing

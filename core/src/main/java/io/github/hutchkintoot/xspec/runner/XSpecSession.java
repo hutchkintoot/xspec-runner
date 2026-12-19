@@ -78,7 +78,7 @@ public final class XSpecSession {
         XSpecDistribution xspec = xspec(work.resolve("home"));
         SaxonEnvironment env;
         try {
-            env = new SaxonEnvironment(xspec, new SaxonEnvironment.Settings(request.coverage(), request.catalogs(),
+            env = new SaxonEnvironment(xspec, new SaxonEnvironment.Settings(true, request.catalogs(),
                     request.initializers(), request.configurationFile(),
                     SaxonEnvironment.Edition.parse(request.saxonEdition()), request.licenseFile()));
         } catch (IllegalArgumentException e) {
@@ -101,7 +101,7 @@ public final class XSpecSession {
         boolean timing = request.measureTime() && timestampAvailable(env);
         XSpecRunner runner = new XSpecRunner(env, new XSpecRunner.Options(work.resolve("work"),
                 request.reportsDirectory(), request.htmlReports(), request.coverage(), timing, hostname(),
-                coverageStylesheets.stream().map(p -> p.toUri().toString()).toList()));
+                coverageStylesheets.stream().map(p -> p.toUri().toString()).toList(), request.scenarioAt()));
         CoverageAggregator aggregator = request.coverage()
                 ? new CoverageAggregator(env, coverageScope, log::warn)
                 : null;
@@ -257,7 +257,15 @@ public final class XSpecSession {
                 + "Time elapsed: %.3f s%s - in %s", r.tests(), r.failures(), r.errors(), r.skipped(), r.seconds(),
                 r.successful() ? "" : " <<< FAILURE!", r.test());
         StringBuilder block = new StringBuilder(line);
-        if (r.error() != null) {
+        Path work = request.workDirectory();
+        List<Problem> located = r.problems().stream()
+                .filter(p -> p.kind() != Problem.Kind.WARNING && p.file() != null && p.line() > 0
+                        && !p.file().startsWith(work))
+                .toList();
+        for (Problem p : located) {
+            block.append(System.lineSeparator()).append("  ").append(located(p));
+        }
+        if (r.error() != null && located.stream().noneMatch(p -> p.kind() == Problem.Kind.ERROR)) {
             block.append(System.lineSeparator()).append("  ").append(r.error().replace("\n", "\n  "));
         }
         if (r.cause() != null && XSpecRunner.unexpected(r.cause())) {
@@ -282,6 +290,27 @@ public final class XSpecSession {
                 log.debug("Stack trace for " + r.test() + ":", r.cause());
             }
         }
+    }
+
+    /**
+     * {@code path:line:col: failed: name: message}, with the path relative to the project folder when inside it,
+     * which editors and terminals turn into a link to the place.
+     */
+    String located(Problem p) {
+        Path base = request.basedir();
+        Path file = p.file().startsWith(base) ? base.relativize(p.file()) : p.file();
+        StringBuilder out = new StringBuilder(file.toString().replace('\\', '/'))
+                .append(':').append(p.line()).append(':').append(Math.max(1, p.column())).append(": ");
+        String message = p.message().strip();
+        if (p.kind() == Problem.Kind.FAILURE) {
+            out.append("failed: ").append(p.name());
+            if (!message.isEmpty() && !message.equals(p.name())) {
+                out.append(": ").append(message.replace("\n", "\n    "));
+            }
+        } else {
+            out.append("error: ").append(message.replace("\n", "\n    "));
+        }
+        return out.toString();
     }
 
     /** The innermost cause's class, message and first {@code frames} stack frames. */

@@ -27,6 +27,7 @@ jobs:
           path: |
             core/target/surefire-reports/
             cli/target/surefire-reports/
+            lsp/target/surefire-reports/
             maven-plugin/target/it/*/build.log
             maven-plugin/target/it/*/target/xspec-reports/
 

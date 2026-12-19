@@ -48,7 +48,8 @@ public final class SaxonEnvironment {
         /** The plugin's own stylesheets: given a system id in the distribution so their includes resolve. */
         JUNIT_REPORT("runner/junit-report.xsl"),
         COVERAGE_LINES("runner/coverage-lines.xsl"),
-        COVERAGE_REPORT_IN_SCOPE("runner/coverage-report-in-scope.xsl");
+        COVERAGE_REPORT_IN_SCOPE("runner/coverage-report-in-scope.xsl"),
+        SOURCE_MAP("runner/source-map.xsl");
 
         final String path;
 
@@ -64,7 +65,7 @@ public final class SaxonEnvironment {
     /**
      * How the processor is set up.
      *
-     * @param lineNumbering     keep line numbers of source documents (needed for coverage)
+     * @param lineNumbering     keep line numbers of source documents (needed for coverage and for the places of test cases)
      * @param catalogs          XML catalog files used to resolve URIs
      * @param initializers      class names of {@link Initializer}s run on the configuration before anything is
      *                          compiled, loaded from the plugin's class loader
