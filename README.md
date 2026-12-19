@@ -36,7 +36,7 @@ each release is tested with are listed under [Tested versions](#tested-versions)
 <plugin>
   <groupId>io.github.hutchkintoot</groupId>
   <artifactId>xspec-runner-maven-plugin</artifactId>
-  <version>0.9.0</version>
+  <version>0.10.0</version>
   <executions>
     <execution>
       <goals>
@@ -228,7 +228,7 @@ with these versions; the first XSpec and Saxon-HE version listed is the plugin's
 
 | Plugin | XSpec | Saxon-HE | Java |
 |---|---|---|---|
-| 0.5.0 – 0.9.0 | 4.1.2 | 13.1 and 12.9 | 21 and 17 (Saxon 12.9 on Java 21 only) |
+| 0.5.0 – 0.10.0 | 4.1.2 | 13.1 and 12.9 | 21 and 17 (Saxon 12.9 on Java 21 only) |
 | 0.4.0 | 4.1.2 | 13.1 | 21 and 17 |
 | 0.3.0 | 4.1.2 | 13.1 | 21 |
 
@@ -236,7 +236,8 @@ Other versions may work but are not tested. Neither are Saxon-PE and Saxon-EE (s
 
 The plugin needs Maven 3.9 or later. From 0.9.0, CI runs the tests on both Maven 3.10 and Maven 3.9. The
 [command-line runner](#command-line), also from 0.9.0, is tested with the same XSpec, Saxon and Java versions as
-the plugin, and its launchers on Linux and Windows.
+the plugin, and its launchers on Linux and Windows. The [editors' jar](#editors), from 0.10.0, bundles and is
+tested with XSpec 4.1.2 and Saxon-HE 12.9 on Java 21.
 
 Only the latest release gets bug fixes. From 1.0, a new major version starts when a new XSpec or Saxon
 version needs a change that breaks the previous one, and the previous major version still gets bug fixes in
