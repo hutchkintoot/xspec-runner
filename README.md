@@ -36,7 +36,7 @@ each release is tested with are listed under [Tested versions](#tested-versions)
 <plugin>
   <groupId>io.github.hutchkintoot</groupId>
   <artifactId>xspec-runner-maven-plugin</artifactId>
-  <version>0.10.0</version>
+  <version>0.10.1</version>
   <executions>
     <execution>
       <goals>
@@ -228,7 +228,7 @@ with these versions; the first XSpec and Saxon-HE version listed is the plugin's
 
 | Plugin | XSpec | Saxon-HE | Java |
 |---|---|---|---|
-| 0.5.0 – 0.10.0 | 4.1.2 | 13.1 and 12.9 | 21 and 17 (Saxon 12.9 on Java 21 only) |
+| 0.5.0 – 0.10.1 | 4.1.2 | 13.1 and 12.9 | 21 and 17 (Saxon 12.9 on Java 21 only) |
 | 0.4.0 | 4.1.2 | 13.1 | 21 and 17 |
 | 0.3.0 | 4.1.2 | 13.1 | 21 |
 
