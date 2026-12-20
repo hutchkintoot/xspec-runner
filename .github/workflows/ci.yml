@@ -1,10 +1,11 @@
 name: CI
 
-# Runs the unit and integration tests on every branch push and pull request.
-# Tags are left to the Deploy workflow, which runs the same tests.
+# Runs the unit and integration tests on pull requests, and on pushes to main (merges), which also save the
+# Maven repository cache that every branch can restore. Other branches are tested through their pull request,
+# so each commit runs once rather than twice. Tags are left to the Deploy workflow, which runs the same tests.
 on:
   push:
-    branches: ['**']
+    branches: [main]
   pull_request:
 
 # Maven repository cache: each job restores ~/.m2 (the dependencies, and the Maven distributions the wrapper
