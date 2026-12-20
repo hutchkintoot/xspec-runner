@@ -1,9 +1,10 @@
-# XSpec Runner Maven Plugin
+# XSpec Runner
 
-[![CI](https://github.com/hutchkintoot/xspec-runner-maven-plugin/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/hutchkintoot/xspec-runner-maven-plugin/actions/workflows/ci.yml)
+[![CI](https://github.com/hutchkintoot/xspec-runner/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/hutchkintoot/xspec-runner/actions/workflows/ci.yml)
 
-Runs [XSpec](https://github.com/xspec/xspec) tests for **XSLT**, **Schematron** and **XQuery** from Maven,
-or without Maven from the [command line](#command-line).
+Runs [XSpec](https://github.com/xspec/xspec) tests for **XSLT**, **Schematron** and **XQuery**. The same runner
+works from Maven, as the `xspec-runner-maven-plugin`, and without Maven, as the `xspec-runner`
+[command](#command-line).
 
 What it does differently:
 
@@ -236,8 +237,7 @@ Other versions may work but are not tested. Neither are Saxon-PE and Saxon-EE (s
 
 The plugin needs Maven 3.9 or later. From 0.9.0, CI runs the tests on both Maven 3.10 and Maven 3.9. The
 [command-line runner](#command-line), also from 0.9.0, is tested with the same XSpec, Saxon and Java versions as
-the plugin, and its launchers on Linux and Windows. The [editors' jar](#editors), from 0.10.0, bundles and is
-tested with XSpec 4.1.2 and Saxon-HE 12.9 on Java 21.
+the plugin, and its launchers on Linux and Windows.
 
 Only the latest release gets bug fixes. From 1.0, a new major version starts when a new XSpec or Saxon
 version needs a change that breaks the previous one, and the previous major version still gets bug fixes in
@@ -348,7 +348,7 @@ From 0.9.0 the runner is also a command, `xspec-runner`, for projects that do no
 code as the plugin, with the same defaults and output. It needs Java 17 or later.
 
 Download `xspec-runner-<version>.zip` from the
-[GitHub releases](https://github.com/hutchkintoot/xspec-runner-maven-plugin/releases), unzip it and put its `bin`
+[GitHub releases](https://github.com/hutchkintoot/xspec-runner/releases), unzip it and put its `bin`
 folder on the `PATH`, or call `bin/xspec-runner` (`bin\xspec-runner.cmd` on Windows) directly. The command is not
 on Maven Central.
 
@@ -431,46 +431,13 @@ The `lib` folder holds the jars the command runs with. Change them to change wha
 
 ## Editors
 
-`xspec-tools-<version>-all.jar`, also on the [GitHub releases](https://github.com/hutchkintoot/xspec-runner-maven-plugin/releases),
-holds the command and an XSpec language server, for editors. It needs Java 21 or later and bundles Saxon-HE 12.9
-(the version [xslt-tools](https://github.com/hutchkintoot/xslt-tools) uses, which the language server reads the
-stylesheets under test with).
+The XSpec language server, [xspec-tools](https://github.com/hutchkintoot/xspec-tools), checks XSpec files with
+this project's core and shows the failures of the last run on their `x:expect`, read from the JUnit reports.
+The [XSpec extension for Zed](https://github.com/hutchkintoot/zed-xspec) uses it, and runs tests with the
+`xspec-runner` command.
 
-```sh
-java -jar xspec-tools-<version>-all.jar [options] [PATH...]   # the command, as above
-java -jar xspec-tools-<version>-all.jar lsp                   # the language server, on stdin and stdout
-```
-
-The `xspec-runner` file next to it on the release is a launcher for the jar: it uses `$XSPEC_TOOLS_JAR`, then
-a jar next to it, then the newest of `~/.local/share/xspec-tools/xspec-tools.jar` and the jar the
-[Zed extension](https://github.com/hutchkintoot/zed-xspec) downloaded. `JAVA` chooses the java binary, and
-`XSPEC_JVM_OPTS` replaces the default JVM options (`-Xss8m -XX:+UseSerialGC`).
-
-The language server, `xspec-ls`, gives for `.xspec` files:
-
-- **Diagnostics** from XSpec's RELAX NG schema as you type, and from XSpec's and Saxon's compilers when a file
-  is opened or saved, so that errors in the stylesheet under test show too (on the attribute that names it).
-- **Results of the last run**: failed expectations appear on their `x:expect`. They are read from the JUnit
-  reports in `target/xspec-reports/junit` (anywhere below the workspace), whatever ran the tests: `mvn verify`,
-  the command or an editor task. Only reports from 0.10.0 on name their files (see [JUnit XML](#junit-xml)).
-- **Completion and hover** for XSpec's elements and attributes, and for the functions, named templates and modes
-  of the stylesheet under test and the helper stylesheets in `x:call/@function`, `x:call/@template` and
-  `x:context/@mode`, with their signatures and documentation.
-- **Go to definition** from `@stylesheet`, `@schematron`, `@query-at` and `@href` to the file, from function,
-  template and mode names to their declaration, and from `x:like` to the shared scenario. An **outline** of the
-  scenarios and expectations.
-
-Includes, imports and `@href` values are followed through the project's XML catalogs, which it finds like
-xslt-tools does (`.zed/xslt.json` or `.xslt/scenarios.json`, else `XML_CATALOG_FILES`). Initialization options:
-
-| Option | Default | |
-|---|---|---|
-| `validateDelayMs` | `300` | Wait after a change before validating |
-| `loadExtensions` | `false` | Run the project's Saxon initializers (from the same files) when compiling tests. Off by default, as it runs the project's code as soon as an XSpec file is opened |
-| `reportsDirectories` | | More reports folders to read results from (their `junit/` folder), for `-o` or `reportsDirectory` |
-
-The server unpacks the bundled XSpec in `$XDG_CACHE_HOME/xspec-tools` (else `~/.cache/xspec-tools`), and
-compiles tests there.
+Up to 0.11.0, xspec-tools was built here, and its jar and an `xspec-runner` launcher for it were attached to
+this project's releases. From 0.12.0 it is released from its own repository.
 
 ## Not supported
 
@@ -490,11 +457,10 @@ The build has these modules under a parent pom (`xspec-runner-parent`):
 | `core/` | `xspec-runner-core` | The runner itself, with no dependency on Maven: test discovery, the parallel run, the JUnit, HTML and Cobertura reports, and the unit tests |
 | `maven-plugin/` | `xspec-runner-maven-plugin` | The `test` goal, which passes its parameters to the core, and the integration tests |
 | `cli/` | `xspec-runner-cli` | The [command](#command-line) and its zip |
-| `lsp/` | `xspec-tools` | The [language server](#editors) and the all-in-one jar. Built only on Java 21 or later (profile `lsp`) |
 
-The language server uses `xspec-runner-core` to check and run single files. The core types it relies on are
-listed in the core's `package-info.java`: keep them compatible between minor releases, and note any change in
-the release notes.
+The [language server](#editors) uses `xspec-runner-core` from Maven Central to check single files. The core
+types it relies on are listed in the core's `package-info.java`: keep them compatible between minor releases,
+and note any change in the release notes.
 
 ## Releasing
 
@@ -505,8 +471,7 @@ the release notes.
    The Deploy workflow builds, signs and uploads the release to the Central Portal, which publishes it once
    it passes validation. It shows up on Maven Central within about half an hour, and can never be changed or
    removed afterwards. Uploads are listed on [central.sonatype.com](https://central.sonatype.com/publishing/deployments).
-   It then attaches the command-line zip (`xspec-runner-<version>.zip`), the editors' jar
-   (`xspec-tools-<version>-all.jar`), each with its `.sha256`, and the `xspec-runner` launcher to the GitHub
+   It then attaches the command-line zip (`xspec-runner-<version>.zip`) and its `.sha256` to the GitHub
    release of the tag. If there is no release yet, it creates a draft release with them: write the notes there
    and publish it.
 3. In another pull request, move the poms to the next `-SNAPSHOT` version the same way.
