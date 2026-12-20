@@ -31,12 +31,22 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
-          cache: maven
           # Writes a settings.xml whose "central" server (the publishingServerId
           # in the release profile) reads its credentials from these variables.
           server-id: central
           server-username-env-var: CENTRAL_TOKEN_USERNAME
           server-password-env-var: CENTRAL_TOKEN_PASSWORD
+
+      # The cache the CI workflow saves for the current poms, or else the newest one (a release changes them).
+      - name: Restore the Maven repository
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.m2/repository
+            ~/.m2/wrapper
+            !~/.m2/repository/io/github/hutchkintoot
+          key: maven-${{ runner.os }}-${{ hashFiles('**/pom.xml', '.mvn/wrapper/maven-wrapper.properties') }}
+          restore-keys: maven-${{ runner.os }}-
 
       - name: Check the tag matches the pom version
         run: |
