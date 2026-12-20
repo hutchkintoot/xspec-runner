@@ -268,7 +268,7 @@ public final class XSpecSession {
         if (r.error() != null && located.stream().noneMatch(p -> p.kind() == Problem.Kind.ERROR)) {
             block.append(System.lineSeparator()).append("  ").append(r.error().replace("\n", "\n  "));
         }
-        if (r.cause() != null && XSpecRunner.unexpected(r.cause())) {
+        if (r.cause() != null && Errors.unexpected(r.cause())) {
             block.append(System.lineSeparator()).append("  ")
                     .append(topFrames(r.cause(), STACK_FRAMES).replace("\n", "\n  "))
                     .append(System.lineSeparator()).append("  (full stack trace in ")
@@ -315,7 +315,7 @@ public final class XSpecSession {
 
     /** The innermost cause's class, message and first {@code frames} stack frames. */
     static String topFrames(Throwable e, int frames) {
-        Throwable root = XSpecRunner.rootCause(e);
+        Throwable root = Errors.rootCause(e);
         StringBuilder out = new StringBuilder(root.toString());
         StackTraceElement[] trace = root.getStackTrace();
         for (int i = 0; i < Math.min(frames, trace.length); i++) {
