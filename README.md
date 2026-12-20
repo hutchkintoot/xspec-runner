@@ -492,6 +492,10 @@ The build has these modules under a parent pom (`xspec-runner-parent`):
 | `cli/` | `xspec-runner-cli` | The [command](#command-line) and its zip |
 | `lsp/` | `xspec-tools` | The [language server](#editors) and the all-in-one jar. Built only on Java 21 or later (profile `lsp`) |
 
+The language server uses `xspec-runner-core` to check and run single files. The core types it relies on are
+listed in the core's `package-info.java`: keep them compatible between minor releases, and note any change in
+the release notes.
+
 ## Releasing
 
 1. In a pull request, set the version in every pom
