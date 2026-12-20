@@ -76,6 +76,8 @@ public final class XSpecRunner {
      * @param coverageStylesheets the URIs of the stylesheets in the coverage scope: an HTML coverage report shows
      *                    the tested stylesheet and those of these it reaches; {@code null} to show every
      *                    stylesheet it reaches, as XSpec does
+     * @param scenarioAt  the one scenario to run, the others being reported as pending; {@code null} to run them
+     *                    all
      */
     public record Options(Path workDir, Path reportsDir, boolean htmlReports, boolean coverage, boolean measureTime,
             String hostname, List<String> coverageStylesheets, ScenarioAt scenarioAt) {
