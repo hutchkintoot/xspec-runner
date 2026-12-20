@@ -7,6 +7,12 @@ on:
     branches: ['**']
   pull_request:
 
+# Maven repository cache: each job restores ~/.m2 (the dependencies, and the Maven distributions the wrapper
+# downloads) for the current poms, or else the newest one for the OS, so a pom change does not start from an
+# empty repository. Only the job that needs the most saves it, and only after it succeeded, so the cache holds
+# everything and never a half-downloaded repository: "test" on Linux (unit and integration tests), "cli-dist"
+# on Windows. This project's own artifacts are left out, as they are built here.
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -16,9 +22,28 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
-          cache: maven
+      # See "Maven repository cache" at the top: every job restores, only the fullest build saves.
+      - name: Restore the Maven repository
+        id: maven-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.m2/repository
+            ~/.m2/wrapper
+            !~/.m2/repository/io/github/hutchkintoot
+          key: maven-${{ runner.os }}-${{ hashFiles('**/pom.xml', '.mvn/wrapper/maven-wrapper.properties') }}
+          restore-keys: maven-${{ runner.os }}-
       - name: Build and test
         run: ./mvnw -B verify
+      - name: Save the Maven repository
+        if: success() && steps.maven-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.m2/repository
+            ~/.m2/wrapper
+            !~/.m2/repository/io/github/hutchkintoot
+          key: ${{ steps.maven-cache.outputs.cache-primary-key }}
       - name: Upload test reports
         if: failure()
         uses: actions/upload-artifact@v7
@@ -40,7 +65,17 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-          cache: maven
+      # See "Maven repository cache" at the top: every job restores, only the fullest build saves.
+      - name: Restore the Maven repository
+        id: maven-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.m2/repository
+            ~/.m2/wrapper
+            !~/.m2/repository/io/github/hutchkintoot
+          key: maven-${{ runner.os }}-${{ hashFiles('**/pom.xml', '.mvn/wrapper/maven-wrapper.properties') }}
+          restore-keys: maven-${{ runner.os }}-
       - name: Build and test
         run: ./mvnw -B verify
 
@@ -55,7 +90,17 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
-          cache: maven
+      # See "Maven repository cache" at the top: every job restores, only the fullest build saves.
+      - name: Restore the Maven repository
+        id: maven-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.m2/repository
+            ~/.m2/wrapper
+            !~/.m2/repository/io/github/hutchkintoot
+          key: maven-${{ runner.os }}-${{ hashFiles('**/pom.xml', '.mvn/wrapper/maven-wrapper.properties') }}
+          restore-keys: maven-${{ runner.os }}-
       - name: Compile against Saxon 13
         run: ./mvnw -B compile
       - name: Switch the plugin's dependency to Saxon 12
@@ -74,7 +119,17 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-          cache: maven
+      # See "Maven repository cache" at the top: every job restores, only the fullest build saves.
+      - name: Restore the Maven repository
+        id: maven-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.m2/repository
+            ~/.m2/wrapper
+            !~/.m2/repository/io/github/hutchkintoot
+          key: maven-${{ runner.os }}-${{ hashFiles('**/pom.xml', '.mvn/wrapper/maven-wrapper.properties') }}
+          restore-keys: maven-${{ runner.os }}-
       - name: Compile on Maven 3.10
         run: ./mvnw -B compile
       - name: Switch the wrapper to Maven 3.9
@@ -97,7 +152,17 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
-          cache: maven
+      # See "Maven repository cache" at the top: every job restores, only the fullest build saves.
+      - name: Restore the Maven repository
+        id: maven-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.m2/repository
+            ~/.m2/wrapper
+            !~/.m2/repository/io/github/hutchkintoot
+          key: maven-${{ runner.os }}-${{ hashFiles('**/pom.xml', '.mvn/wrapper/maven-wrapper.properties') }}
+          restore-keys: maven-${{ runner.os }}-
 
       - name: Build the zip
         if: runner.os != 'Windows'
@@ -105,6 +170,15 @@ jobs:
       - name: Build the zip
         if: runner.os == 'Windows'
         run: .\mvnw.cmd -B -pl cli -am package -DskipTests
+      - name: Save the Maven repository
+        if: runner.os == 'Windows' && success() && steps.maven-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.m2/repository
+            ~/.m2/wrapper
+            !~/.m2/repository/io/github/hutchkintoot
+          key: ${{ steps.maven-cache.outputs.cache-primary-key }}
 
       - name: Run bin/xspec-runner
         if: runner.os != 'Windows'
