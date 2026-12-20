@@ -15,15 +15,15 @@
     Runs XSpec tests for XSLT, Schematron and XQuery in parallel, keeps results of same-named test files apart,
     and writes JUnit XML test results and Cobertura XML coverage for CI tools.
   </description>
-  <url>https://github.com/hutchkintoot/xspec-runner-maven-plugin</url>
+  <url>https://github.com/hutchkintoot/xspec-runner</url>
 
   <!-- Modules keep the repository's URLs: Maven would otherwise append each module's artifactId -->
   <scm child.scm.connection.inherit.append.path="false"
        child.scm.developerConnection.inherit.append.path="false"
        child.scm.url.inherit.append.path="false">
-    <connection>scm:git:https://github.com/hutchkintoot/xspec-runner-maven-plugin.git</connection>
-    <developerConnection>scm:git:git@github.com:hutchkintoot/xspec-runner-maven-plugin.git</developerConnection>
-    <url>https://github.com/hutchkintoot/xspec-runner-maven-plugin</url>
+    <connection>scm:git:https://github.com/hutchkintoot/xspec-runner.git</connection>
+    <developerConnection>scm:git:git@github.com:hutchkintoot/xspec-runner.git</developerConnection>
+    <url>https://github.com/hutchkintoot/xspec-runner</url>
   </scm>
 
   <licenses>
@@ -171,20 +171,9 @@
   </build>
 
   <profiles>
-    <!-- The language server (xspec-tools) uses xslt-tools, which needs Java 21; the rest builds on Java 17 -->
-    <profile>
-      <id>lsp</id>
-      <activation>
-        <jdk>[21,)</jdk>
-      </activation>
-      <modules>
-        <module>lsp</module>
-      </modules>
-    </profile>
-
     <!--
       Release to Maven Central: ./mvnw deploy -P release
-      Publishes the parent, xspec-runner-core and the plugin; xspec-runner-cli and xspec-tools are left out (GitHub Releases only).
+      Publishes the parent, xspec-runner-core and the plugin; xspec-runner-cli is left out (GitHub Releases only).
       Adds the sources and javadoc jars, signs every file with GPG and uploads the bundle to the Central Portal
       (server id "central" in settings.xml holds the Portal user token). The deploy workflow signs with
       -Dgpg.signer=bc and the key in MAVEN_GPG_KEY; locally the gpg executable and its agent are used.
@@ -246,14 +235,13 @@
             <configuration>
               <publishingServerId>central</publishingServerId>
               <!-- One name for the whole upload: with ${project.artifactId} the last module built would name it -->
-              <deploymentName>xspec-runner-maven-plugin ${project.version}</deploymentName>
+              <deploymentName>xspec-runner ${project.version}</deploymentName>
               <!-- Publish as soon as Central has validated the upload; fail the build if validation fails -->
               <autoPublish>true</autoPublish>
               <waitUntil>validated</waitUntil>
               <!-- The command-line runner is released as a zip on GitHub only -->
               <excludeArtifacts>
                 <excludeArtifact>xspec-runner-cli</excludeArtifact>
-                <excludeArtifact>xspec-tools</excludeArtifact>
               </excludeArtifacts>
             </configuration>
           </plugin>

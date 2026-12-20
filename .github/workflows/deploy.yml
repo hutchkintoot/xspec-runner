@@ -1,10 +1,9 @@
 name: Deploy
 
 # Pushing a tag such as v0.3.0 builds, tests, signs and uploads that version to
-# Maven Central (parent, core and plugin), then attaches the command-line zip,
-# the xspec-tools jar (language server and runner, for editors) and its
-# xspec-runner launcher to the tag's GitHub release, creating a draft release
-# if there is none yet.
+# Maven Central (parent, core and plugin), then attaches the command-line zip
+# to the tag's GitHub release, creating a draft release if there is none yet.
+# The XSpec language server (xspec-tools) is released from its own repository.
 # The tag must match the version in pom.xml.
 #
 # Central publishes the upload as soon as it has validated it; this job fails
@@ -58,14 +57,11 @@ jobs:
           MAVEN_GPG_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
           MAVEN_GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
 
-      - name: Keep the command-line zip, the xspec-tools jar and its launcher for the GitHub release
+      - name: Keep the command-line zip for the GitHub release
         uses: actions/upload-artifact@v7
         with:
           name: release-files
-          path: |
-            cli/target/xspec-runner-*.zip
-            lsp/target/xspec-tools-*-all.jar
-            lsp/src/bin/xspec-runner
+          path: cli/target/xspec-runner-*.zip
           if-no-files-found: error
 
   # Release notes are written by hand: an existing release only gets the files attached (replacing those of
@@ -80,7 +76,6 @@ jobs:
         with:
           name: release-files
 
-      # The artifact keeps the folders of the paths above (cli/target, lsp/target, lsp/src/bin).
       - name: Attach the files to the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -88,11 +83,8 @@ jobs:
         run: |
           version="${TAG#v}"
           zip="xspec-runner-$version.zip"
-          jar="xspec-tools-$version-all.jar"
-          mv "cli/target/$zip" "lsp/target/$jar" lsp/src/bin/xspec-runner .
-          files="$zip $zip.sha256 $jar $jar.sha256 xspec-runner"
+          files="$zip $zip.sha256"
           sha256sum "$zip" > "$zip.sha256"
-          sha256sum "$jar" > "$jar.sha256"
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
             gh release upload "$TAG" $files --clobber --repo "$GITHUB_REPOSITORY"
           else
