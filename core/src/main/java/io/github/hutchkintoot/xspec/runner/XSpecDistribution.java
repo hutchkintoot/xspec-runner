@@ -63,6 +63,11 @@ public final class XSpecDistribution {
         return new XSpecDistribution(home);
     }
 
+    /** Whether {@code dir} is the work folder of a run, this one or another: XSpec is unpacked in its {@code home}. */
+    static boolean isWorkFolder(Path dir) {
+        return Files.isRegularFile(dir.resolve("home").resolve(MARKER));
+    }
+
     private static final String COMPILER = "src/compiler/compile-xslt-tests.xsl";
 
     private interface Opener {

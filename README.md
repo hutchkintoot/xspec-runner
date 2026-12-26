@@ -145,7 +145,7 @@ For `orders/v2/transform.xspec`:
 | `testFailureIgnore` | `xspec.testFailureIgnore` | `${maven.test.failure.ignore}` | Do not fail the build on failures or errors |
 | `failIfNoTests` | `xspec.failIfNoTests` | `false` | |
 | `reportsDirectory` | `xspec.reportsDirectory` | `target/xspec-reports` | |
-| `workDirectory` | `xspec.workDirectory` | `target/xspec` | |
+| `workDirectory` | `xspec.workDirectory` | `target/xspec` | Unpacked XSpec and intermediate files. Work folders, of other runs too, are not searched for tests |
 | `htmlReports` | `xspec.htmlReports` | `true` | XSpec's HTML reports |
 | `measureTime` | `xspec.measureTime` | `true` | Time each scenario |
 | `coverage` | `xspec.coverage` | `false` | Write Cobertura coverage of XSLT tests |
