@@ -182,6 +182,29 @@ class EndToEndTest {
     }
 
     @Test
+    void workFoldersInTheTestFolderAreNotSearched() throws IOException {
+        Path project = fixture("simple-xslt");
+        Path tests = project.resolve("src/test/xspec");
+        // The first run unpacks XSpec, with its .xspec templates, below the test folder.
+        for (int i = 0; i < 2; i++) {
+            assertEquals(List.of("TEST-src.test.xspec.hello.xml"), junitFiles(project,
+                    run("-C", project.toString(), project.toString(), "--no-html")));
+        }
+        // A work folder of another run, as Maven's when the pom is in the test folder.
+        assertEquals(0, run("-C", tests.toString(), "--no-html", "hello.xspec").code());
+        assertTrue(Files.isRegularFile(tests.resolve("target/xspec/home/templates/xquery.xspec")));
+        Path reports = project.resolve("again");
+        assertEquals(0, run("-C", project.toString(), "--no-html", "-o", "again").code());
+        try (Stream<Path> files = Files.list(reports.resolve("junit"))) {
+            assertEquals(List.of("TEST-hello.xml"), files.map(f -> f.getFileName().toString()).sorted().toList());
+        }
+        // A file named in one still runs, and fails here as its module is a placeholder.
+        MainTest.Run named = run("-C", project.toString(), "src/test/xspec/target/xspec/home/templates/xquery.xspec");
+        assertEquals(1, named.code(), named.out());
+        assertTrue(named.out().contains("Running 1 XSpec file"), named.out());
+    }
+
+    @Test
     void anotherLayoutIsSearchedWithoutBuildAndDependencyFolders() throws IOException {
         Path project = fixture("simple-xslt");
         Files.move(project.resolve("src/test/xspec"), project.resolve("src/specs"));

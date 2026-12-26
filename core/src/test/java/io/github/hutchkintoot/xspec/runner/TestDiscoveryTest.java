@@ -92,6 +92,22 @@ class TestDiscoveryTest {
     }
 
     @Test
+    void skippedFoldersAreNotSearchedButNamedFilesInThemAreTaken() throws IOException {
+        touch("a/test.xspec");
+        touch("work/home/templates/xquery.xspec");
+        touch("work-other/test.xspec");
+        Path work = dir.resolve("work");
+        assertEquals(List.of("a/test.xspec", "work-other/test.xspec"), rel(TestDiscovery.discover(dir,
+                List.of("**/*.xspec"), List.of(), List.of(), List.of(), work::equals, false, w -> { })));
+        Path named = work.resolve("home/templates/xquery.xspec");
+        assertEquals(List.of("work/home/templates/xquery.xspec"), rel(TestDiscovery.discover(dir,
+                List.of("**/*.xspec"), List.of(), List.of(), List.of(named), work::equals, false, w -> { })));
+        // Asked for by name, the folder itself is searched.
+        assertEquals(List.of("home/templates/xquery.xspec"), rel(TestDiscovery.discover(work,
+                List.of("**/*.xspec"), List.of(), List.of(), List.of(), work::equals, false, w -> { })));
+    }
+
+    @Test
     void topLevelFilesMatchDoubleStarPatterns() throws IOException {
         touch("top.xspec");
         assertEquals(List.of("top.xspec"), rel(discover(List.of(), List.of(), new ArrayList<>())));

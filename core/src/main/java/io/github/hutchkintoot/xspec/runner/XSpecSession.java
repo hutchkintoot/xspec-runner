@@ -64,7 +64,7 @@ public final class XSpecSession {
         List<XSpecTest> tests;
         try {
             tests = TestDiscovery.discover(testDir, request.includes(), request.excludes(), request.test(),
-                    request.files(), request.wholeProject() ? this::notSearched : null, log::warn);
+                    request.files(), this::notSearched, request.wholeProject(), log::warn);
         } catch (IllegalArgumentException e) {
             throw new RunException(e.getMessage(), e);
         } catch (IOException e) {
@@ -132,11 +132,21 @@ public final class XSpecSession {
         }
     }
 
-    /** Folders of a project that hold no tests of its own: build output, dependencies and hidden folders. */
+    /**
+     * Folders below the test folder that hold no tests of the project: work folders, with XSpec's own templates and
+     * generated files, of this run and of others (Maven's, when the command runs in the folder above). When the
+     * whole project is searched, also build output, dependencies and hidden folders.
+     */
     private boolean notSearched(Path dir) {
+        if (dir.toAbsolutePath().normalize().equals(request.workDirectory()) || XSpecDistribution.isWorkFolder(dir)) {
+            return true;
+        }
+        if (!request.wholeProject()) {
+            return false;
+        }
         String name = dir.getFileName().toString();
         return name.startsWith(".") || name.equals("target") || name.equals("node_modules")
-                || dir.equals(request.reportsDirectory()) || dir.equals(request.workDirectory());
+                || dir.equals(request.reportsDirectory());
     }
 
     private XSpecDistribution xspec(Path home) throws RunException {

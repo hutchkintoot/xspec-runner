@@ -19,7 +19,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
-import java.util.stream.Stream;
 
 /**
  * Finds XSpec files below a directory and gives each one an id that is unique within the run.
@@ -51,17 +50,18 @@ public final class TestDiscovery {
      */
     public static List<XSpecTest> discover(Path baseDir, Collection<String> includes, Collection<String> excludes,
             Collection<String> filters, Collection<Path> files, Consumer<String> warnings) throws IOException {
-        return discover(baseDir, includes, excludes, filters, files, null, warnings);
+        return discover(baseDir, includes, excludes, filters, files, dir -> false, false, warnings);
     }
 
     /**
      * Like {@link #discover(Path, Collection, Collection, Collection, Collection, Consumer)}, without entering the
-     * folders below {@code baseDir} that {@code skip} accepts. With {@code skip}, folders that cannot be read are
-     * passed over too. {@code null} searches every folder.
+     * folders below {@code baseDir} that {@code skip} accepts. {@code baseDir} itself is always searched.
+     *
+     * @param skipUnreadable pass over what cannot be read, instead of failing
      */
     static List<XSpecTest> discover(Path baseDir, Collection<String> includes, Collection<String> excludes,
-            Collection<String> filters, Collection<Path> files, Predicate<Path> skip, Consumer<String> warnings)
-            throws IOException {
+            Collection<String> filters, Collection<Path> files, Predicate<Path> skip,
+            boolean skipUnreadable, Consumer<String> warnings) throws IOException {
         List<PathMatcher> filter = filterGlobs(filters);
         List<String> relativePaths;
         if (files != null && !files.isEmpty()) {
@@ -85,15 +85,13 @@ public final class TestDiscovery {
             }
             List<PathMatcher> include = globs(includes);
             List<PathMatcher> exclude = globs(excludes);
-            try (Stream<Path> found = skip == null ? Files.walk(baseDir) : walk(baseDir, skip).stream()) {
-                relativePaths = found
-                        .filter(Files::isRegularFile)
-                        .map(p -> toSlashPath(baseDir.relativize(p)))
-                        .filter(rel -> matchesAny(include, rel) && !matchesAny(exclude, rel))
-                        .filter(rel -> filter.isEmpty() || matchesAny(filter, rel))
-                        .sorted()
-                        .toList();
-            }
+            relativePaths = walk(baseDir, skip, skipUnreadable).stream()
+                    .filter(Files::isRegularFile)
+                    .map(p -> toSlashPath(baseDir.relativize(p)))
+                    .filter(rel -> matchesAny(include, rel) && !matchesAny(exclude, rel))
+                    .filter(rel -> filter.isEmpty() || matchesAny(filter, rel))
+                    .sorted()
+                    .toList();
         }
 
         Map<String, List<String>> byId = new HashMap<>();
@@ -114,7 +112,7 @@ public final class TestDiscovery {
         return tests;
     }
 
-    private static List<Path> walk(Path baseDir, Predicate<Path> skip) throws IOException {
+    private static List<Path> walk(Path baseDir, Predicate<Path> skip, boolean skipUnreadable) throws IOException {
         List<Path> found = new ArrayList<>();
         Files.walkFileTree(baseDir, new SimpleFileVisitor<>() {
             @Override
@@ -130,7 +128,10 @@ public final class TestDiscovery {
             }
 
             @Override
-            public FileVisitResult visitFileFailed(Path file, IOException e) {
+            public FileVisitResult visitFileFailed(Path file, IOException e) throws IOException {
+                if (!skipUnreadable) {
+                    throw e;
+                }
                 return FileVisitResult.CONTINUE;
             }
         });
