@@ -352,6 +352,20 @@ Download `xspec-runner-<version>.zip` from the
 folder on the `PATH`, or call `bin/xspec-runner` (`bin\xspec-runner.cmd` on Windows) directly. The command is not
 on Maven Central.
 
+**With the [Zed extension](https://github.com/hutchkintoot/zed-xspec), on Linux and macOS,** install only the
+launcher, a small script that is also in the release (from 0.13.0). It runs the version the extension downloaded,
+and so follows its updates:
+
+```sh
+mkdir -p ~/.local/bin
+rm -f ~/.local/bin/xspec-runner   # an earlier install may be a link, which curl would write through
+curl -fsSL -o ~/.local/bin/xspec-runner https://github.com/hutchkintoot/xspec-runner/releases/latest/download/xspec-runner
+chmod +x ~/.local/bin/xspec-runner
+```
+
+The launcher also finds zips unpacked in `~/.local/share/xspec-runner/`, and runs the highest version it finds.
+Set `XSPEC_RUNNER_HOME` to an unpacked folder to run that one instead.
+
 ```sh
 xspec-runner                              # all tests of the project in the current folder
 xspec-runner -j 4                         # four files at a time
@@ -500,8 +514,8 @@ and note any change in the release notes.
    The Deploy workflow builds, signs and uploads the release to the Central Portal, which publishes it once
    it passes validation. It shows up on Maven Central within about half an hour, and can never be changed or
    removed afterwards. Uploads are listed on [central.sonatype.com](https://central.sonatype.com/publishing/deployments).
-   It then attaches the command-line zip (`xspec-runner-<version>.zip`) and its `.sha256` to the GitHub
-   release of the tag. If there is no release yet, it creates a draft release with them: write the notes there
+   It then attaches the command-line zip (`xspec-runner-<version>.zip`), its `.sha256` and the launcher
+   (`cli/src/launcher/xspec-runner`) to the GitHub release of the tag. If there is no release yet, it creates a draft release with them: write the notes there
    and publish it.
 3. In another pull request, move the poms to the next `-SNAPSHOT` version the same way.
 

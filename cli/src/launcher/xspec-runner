@@ -1,0 +1,40 @@
+#!/bin/sh
+# Launcher for the XSpec runner: finds an unpacked xspec-runner-VERSION.zip and runs its bin/xspec-runner. Install
+# this one file on the PATH, and the command follows the versions that the XSpec extension for Zed downloads.
+#
+# Which one it runs:
+#   1. $XSPEC_RUNNER_HOME, if set: the folder that holds bin/ and lib/.
+#   2. Otherwise the highest version among
+#        ~/.local/share/xspec-runner/xspec-runner-VERSION/   (unpacked by hand)
+#        the ones the Zed extension downloaded
+data=${XDG_DATA_HOME:-$HOME/.local/share}
+
+if [ -n "${XSPEC_RUNNER_HOME:-}" ]; then
+  if [ ! -f "$XSPEC_RUNNER_HOME/bin/xspec-runner" ]; then
+    echo "xspec-runner: XSPEC_RUNNER_HOME is $XSPEC_RUNNER_HOME, but it has no bin/xspec-runner." >&2
+    exit 2
+  fi
+  exec sh "$XSPEC_RUNNER_HOME/bin/xspec-runner" "$@"
+fi
+
+# Prints "VERSION FOLDER" for each one. A bin/xspec-runner that is this launcher, saved there by mistake (through a
+# symbolic link, say), is left out: it would start itself for ever.
+installed() {
+  for home in "$data"/xspec-runner/xspec-runner-* \
+              "$data"/zed/extensions/work/xspec/xspec-runner-*/xspec-runner-* \
+              "$HOME"/.var/app/dev.zed.Zed/data/zed/extensions/work/xspec/xspec-runner-*/xspec-runner-* \
+              "$HOME/Library/Application Support/Zed/extensions/work/xspec"/xspec-runner-*/xspec-runner-*; do
+    [ -f "$home/bin/xspec-runner" ] && [ -d "$home/lib" ] || continue
+    cmp -s "$0" "$home/bin/xspec-runner" && continue
+    printf '%s %s\n' "${home##*/xspec-runner-}" "$home"
+  done
+}
+best=$(installed | LC_ALL=C sort -t. -k1,1n -k2,2n -k3,3n | tail -n 1)
+
+if [ -z "$best" ]; then
+  echo "xspec-runner: the XSpec runner is not installed. Open an XSpec file in Zed with the XSpec extension, which" \
+    "downloads it, or unpack xspec-runner-VERSION.zip in $data/xspec-runner/." >&2
+  exit 2
+fi
+# Through sh, as unpacking may not keep the file executable.
+exec sh "${best#* }/bin/xspec-runner" "$@"
