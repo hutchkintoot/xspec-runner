@@ -3,7 +3,10 @@ package io.github.hutchkintoot.xspec.runner;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.reflect.InvocationTargetException;
+import java.net.MalformedURLException;
 import java.net.URL;
+import java.net.URLClassLoader;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -68,13 +71,20 @@ public final class SaxonEnvironment {
      * @param lineNumbering     keep line numbers of source documents (needed for coverage and for the places of test cases)
      * @param catalogs          XML catalog files used to resolve URIs
      * @param initializers      class names of {@link Initializer}s run on the configuration before anything is
-     *                          compiled, loaded from the plugin's class loader
+     *                          compiled, loaded from {@code classpath} and the runner's own class loader
      * @param configurationFile a Saxon configuration file the processor is built from, or {@code null}
      * @param edition           which Saxon edition to use when there is no configuration file
      * @param licenseFile       the Saxon-PE/EE licence file, or {@code null} for Saxon's own search
+     * @param classpath         jars and class folders holding the project's Java extensions; what the runner itself
+     *                          has, Saxon above all, is always taken from the runner
      */
     public record Settings(boolean lineNumbering, List<Path> catalogs, List<String> initializers,
-            Path configurationFile, Edition edition, Path licenseFile) {
+            Path configurationFile, Edition edition, Path licenseFile, List<Path> classpath) {
+
+        public Settings(boolean lineNumbering, List<Path> catalogs, List<String> initializers,
+                Path configurationFile, Edition edition, Path licenseFile) {
+            this(lineNumbering, catalogs, initializers, configurationFile, edition, licenseFile, List.of());
+        }
 
         public Settings(boolean lineNumbering, List<Path> catalogs, List<String> initializers,
                 Path configurationFile) {
@@ -85,6 +95,7 @@ public final class SaxonEnvironment {
             catalogs = catalogs == null ? List.of() : List.copyOf(catalogs);
             initializers = initializers == null ? List.of() : List.copyOf(initializers);
             edition = edition == null ? Edition.AUTO : edition;
+            classpath = classpath == null ? List.of() : List.copyOf(classpath);
         }
     }
 
@@ -150,9 +161,31 @@ public final class SaxonEnvironment {
         // Every reporter Saxon makes by default is silent instead; the error still reaches the runner as the
         // exception that ends the work. Set before the initializers, so that one can still choose otherwise.
         processor.getUnderlyingConfiguration().setErrorReporterFactory(config -> new SilentErrorReporter(w -> { }));
-        for (String initializer : settings.initializers()) {
-            initialize(initializer.trim());
+        ClassLoader loader = SaxonEnvironment.class.getClassLoader();
+        if (!settings.classpath().isEmpty()) {
+            loader = extensionLoader(settings.classpath(), loader);
+            // Classes that Saxon itself loads by name, now or during a run, are found there too.
+            processor.getUnderlyingConfiguration().getDynamicLoader().setClassLoader(loader);
         }
+        for (String initializer : settings.initializers()) {
+            initialize(initializer.trim(), loader, settings.classpath());
+        }
+    }
+
+    /** Stays open as long as the processor is used: extension functions load classes while tests run. */
+    private static ClassLoader extensionLoader(List<Path> classpath, ClassLoader parent) throws SaxonApiException {
+        List<URL> urls = new ArrayList<>();
+        for (Path entry : classpath) {
+            if (!Files.exists(entry)) {
+                throw new SaxonApiException("Class path entry not found: " + entry);
+            }
+            try {
+                urls.add(entry.toUri().toURL());
+            } catch (MalformedURLException e) {
+                throw new SaxonApiException("Bad class path entry: " + entry, e);
+            }
+        }
+        return new URLClassLoader("xspec-extensions", urls.toArray(URL[]::new), parent);
     }
 
     private static Processor fromConfigurationFile(Path file) throws SaxonApiException {
@@ -165,13 +198,14 @@ public final class SaxonEnvironment {
     }
 
     /** Runs one initializer, like Saxon's {@code -init:} option. */
-    private void initialize(String className) throws SaxonApiException {
+    private void initialize(String className, ClassLoader loader, List<Path> classpath) throws SaxonApiException {
         Class<?> type;
         try {
-            type = Class.forName(className, true, SaxonEnvironment.class.getClassLoader());
+            type = Class.forName(className, true, loader);
         } catch (ClassNotFoundException | LinkageError e) {
-            throw new SaxonApiException("Cannot load the Saxon initializer " + className
-                    + "; add the library that holds it to the plugin's dependencies", e);
+            throw new SaxonApiException("Cannot load the Saxon initializer " + className + (classpath.isEmpty()
+                    ? "; add the library that holds it to the plugin's dependencies"
+                    : " from the class path " + classpath), e);
         }
         if (!Initializer.class.isAssignableFrom(type)) {
             throw new SaxonApiException("The Saxon initializer " + className + " does not implement "

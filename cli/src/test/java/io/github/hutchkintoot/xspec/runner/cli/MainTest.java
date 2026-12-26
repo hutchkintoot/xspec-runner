@@ -10,6 +10,7 @@ import java.io.StringWriter;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 
 import io.github.hutchkintoot.xspec.runner.RunRequest;
 import io.github.hutchkintoot.xspec.runner.XSpecSource;
@@ -24,7 +25,8 @@ class MainTest {
     Path dir;
 
     @Test
-    void defaultsAreTheMavenLayoutInTheBaseFolder() {
+    void defaultsAreTheMavenLayoutInTheBaseFolder() throws IOException {
+        Files.createDirectories(dir.resolve("src/test/xspec"));
         RunRequest r = request("-C", dir.toString());
         assertEquals(dir.resolve("src/test/xspec"), r.testSourceDirectory());
         assertEquals(dir.resolve("target/xspec-reports"), r.reportsDirectory());
@@ -38,6 +40,71 @@ class MainTest {
         assertTrue(r.xspec() instanceof XSpecSource.Resource resource && resource.url() != null,
                 "XSpec is bundled: " + r.xspec());
         assertEquals("auto", r.saxonEdition());
+        assertFalse(r.wholeProject());
+    }
+
+    @Test
+    void withoutATestFolderTheWholeProjectIsSearched() {
+        RunRequest r = request("-C", dir.toString());
+        assertEquals(dir, r.testSourceDirectory());
+        assertTrue(r.wholeProject());
+    }
+
+    @Test
+    void theProjectFileGivesDefaults() throws IOException {
+        Files.createDirectories(dir.resolve("xspec"));
+        write(".zed/xslt.json", """
+                // comments are allowed, and so are other tools' settings
+                {
+                  "xspec": { "tests": "xspec" },
+                  "catalogs": ["catalog.xml", "/etc/xml/catalog"],
+                  "classpath": "lib/functions.jar",
+                  "initializer": ["a.B", "c.D"],
+                  "scenarios": []
+                }
+                """);
+        RunRequest r = request("-C", dir.toString());
+        assertEquals(dir.resolve("xspec"), r.testSourceDirectory());
+        assertFalse(r.wholeProject());
+        assertEquals(List.of(dir.resolve("catalog.xml"), Path.of("/etc/xml/catalog").toAbsolutePath()), r.catalogs());
+        assertEquals(List.of(dir.resolve("lib/functions.jar")), r.classpath());
+        assertEquals(List.of("a.B", "c.D"), r.initializers());
+
+        // A file named alone gets the same test folder, and so the same id, as in a run of all tests.
+        touch("xspec/sub/a.xspec");
+        assertEquals(dir.resolve("xspec"), request("-C", dir.toString(), "xspec/sub/a.xspec").testSourceDirectory());
+        // Options win.
+        r = request("-C", dir.toString(), "--catalog", "other.xml", "--initializer", "e.F", "xspec/sub");
+        assertEquals(dir.resolve("xspec/sub"), r.testSourceDirectory());
+        assertEquals(List.of(dir.resolve("other.xml")), r.catalogs());
+        assertEquals(List.of("e.F"), r.initializers());
+        // Found from a folder below, with paths still relative to the folder that holds .zed.
+        r = request("-C", dir.resolve("xspec").toString());
+        assertEquals(dir.resolve("xspec"), r.testSourceDirectory());
+        assertEquals(dir.resolve("catalog.xml"), r.catalogs().get(0));
+        // The editor-neutral file wins.
+        write(".xslt/scenarios.json", "{\"catalogs\": [\"neutral.xml\"]}");
+        assertEquals(List.of(dir.resolve("neutral.xml")), request("-C", dir.toString()).catalogs());
+    }
+
+    @Test
+    void catalogsFromTheEnvironmentAreTheLastResort() throws IOException {
+        Map<String, String> env = Map.of("XML_CATALOG_FILES", "one.xml;two.xml  " + dir.resolve("three.xml").toUri());
+        assertEquals(List.of(dir.resolve("one.xml"), dir.resolve("two.xml"), dir.resolve("three.xml")),
+                request(env, "-C", dir.toString()).catalogs());
+        assertEquals(List.of(dir.resolve("x.xml")), request(env, "-C", dir.toString(), "--catalog", "x.xml").catalogs());
+        write(".zed/xslt.json", "{\"catalogs\": [\"project.xml\"]}");
+        assertEquals(List.of(dir.resolve("project.xml")), request(env, "-C", dir.toString()).catalogs());
+    }
+
+    @Test
+    void brokenProjectFilesExitWith2() throws IOException {
+        write(".zed/xslt.json", "{\"catalogs\": ");
+        assertError("Cannot read the project settings in " + dir.resolve(".zed/xslt.json"), "-C", dir.toString());
+        write(".zed/xslt.json", "{\"xspec\": {\"tests\": 3}}");
+        assertError("tests must be a string", "-C", dir.toString());
+        write(".zed/xslt.json", "{\"xspec\": {\"tests\": \"nowhere\"}}");
+        assertError("does not exist", "-C", dir.toString());
     }
 
     @Test
@@ -134,15 +201,24 @@ class MainTest {
     }
 
     private Path touch(String relative) throws IOException {
+        return write(relative, "<x/>");
+    }
+
+    private Path write(String relative, String content) throws IOException {
         Path file = dir.resolve(relative);
         Files.createDirectories(file.getParent());
-        return Files.writeString(file, "<x/>");
+        return Files.writeString(file, content);
     }
 
     private static RunRequest request(String... args) {
+        return request(Map.of(), args);
+    }
+
+    private static RunRequest request(Map<String, String> env, String... args) {
         Main main = new Main();
+        main.env = env;
         new CommandLine(main).parseArgs(args); // also injects the @Spec
-        return main.request();
+        return main.request(new ConsoleLog(new PrintWriter(new StringWriter()), false, false));
     }
 
     record Run(int code, String out, String err) {

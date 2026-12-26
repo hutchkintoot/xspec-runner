@@ -3,9 +3,12 @@ package io.github.hutchkintoot.xspec.runner;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.FileSystems;
+import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.PathMatcher;
+import java.nio.file.SimpleFileVisitor;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
@@ -15,6 +18,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 import java.util.stream.Stream;
 
 /**
@@ -47,6 +51,17 @@ public final class TestDiscovery {
      */
     public static List<XSpecTest> discover(Path baseDir, Collection<String> includes, Collection<String> excludes,
             Collection<String> filters, Collection<Path> files, Consumer<String> warnings) throws IOException {
+        return discover(baseDir, includes, excludes, filters, files, null, warnings);
+    }
+
+    /**
+     * Like {@link #discover(Path, Collection, Collection, Collection, Collection, Consumer)}, without entering the
+     * folders below {@code baseDir} that {@code skip} accepts. With {@code skip}, folders that cannot be read are
+     * passed over too. {@code null} searches every folder.
+     */
+    static List<XSpecTest> discover(Path baseDir, Collection<String> includes, Collection<String> excludes,
+            Collection<String> filters, Collection<Path> files, Predicate<Path> skip, Consumer<String> warnings)
+            throws IOException {
         List<PathMatcher> filter = filterGlobs(filters);
         List<String> relativePaths;
         if (files != null && !files.isEmpty()) {
@@ -70,7 +85,7 @@ public final class TestDiscovery {
             }
             List<PathMatcher> include = globs(includes);
             List<PathMatcher> exclude = globs(excludes);
-            try (Stream<Path> found = Files.walk(baseDir)) {
+            try (Stream<Path> found = skip == null ? Files.walk(baseDir) : walk(baseDir, skip).stream()) {
                 relativePaths = found
                         .filter(Files::isRegularFile)
                         .map(p -> toSlashPath(baseDir.relativize(p)))
@@ -97,6 +112,29 @@ public final class TestDiscovery {
             tests.add(new XSpecTest(baseDir.resolve(rel).toAbsolutePath().normalize(), rel, id));
         }
         return tests;
+    }
+
+    private static List<Path> walk(Path baseDir, Predicate<Path> skip) throws IOException {
+        List<Path> found = new ArrayList<>();
+        Files.walkFileTree(baseDir, new SimpleFileVisitor<>() {
+            @Override
+            public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs) {
+                return !dir.equals(baseDir) && skip.test(dir) ? FileVisitResult.SKIP_SUBTREE
+                        : FileVisitResult.CONTINUE;
+            }
+
+            @Override
+            public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) {
+                found.add(file);
+                return FileVisitResult.CONTINUE;
+            }
+
+            @Override
+            public FileVisitResult visitFileFailed(Path file, IOException e) {
+                return FileVisitResult.CONTINUE;
+            }
+        });
+        return found;
     }
 
     /**

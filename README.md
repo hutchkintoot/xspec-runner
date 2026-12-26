@@ -353,7 +353,7 @@ folder on the `PATH`, or call `bin/xspec-runner` (`bin\xspec-runner.cmd` on Wind
 on Maven Central.
 
 ```sh
-xspec-runner                              # src/test/xspec in the current folder, as mvn verify does
+xspec-runner                              # all tests of the project in the current folder
 xspec-runner -j 4                         # four files at a time
 xspec-runner -t 'orders/**'               # only some files (name or glob, comma-separated)
 xspec-runner --coverage                   # also write coverage
@@ -367,9 +367,12 @@ xspec-runner --help                       # all options
 - **Defaults are the plugin's**, in the current folder or the one given with `-C`: tests in `src/test/xspec`,
   [reports](#output) in `target/xspec-reports`, coverage of the stylesheets in `src/main`. Relative paths in
   options are resolved against that folder too.
-- **Paths** after the options are either one folder to search instead of `src/test/xspec`, or XSpec files to
-  run. Named files run even when `--include` or `--exclude` would leave them out. Files outside
-  `src/test/xspec` are named, and get their [ids](#junit-xml), relative to the project folder.
+- **Another test folder:** a project without `src/test/xspec` is searched as a whole, except hidden folders,
+  `target`, `node_modules` and the reports and work folders. To name the folder instead, use the
+  [project file](#project-file).
+- **Paths** after the options are either one folder to search, or XSpec files to run. Named files run even when
+  `--include` or `--exclude` would leave them out. Files outside the project's test folder are named, and get
+  their [ids](#junit-xml), relative to the project folder.
 - **Output** is the plugin's log without Maven's `[INFO]` prefixes, all on standard output so that results stay
   in order when piped. `-q` prints only warnings and failures, `-X` adds debug output. Each failed expectation and
   each located compile error gets a line `path:line:column: failed: …` (or `error: …`), with the path relative to
@@ -413,13 +416,39 @@ The options match the plugin's [parameters](#configuration):
 
 Options that take a list accept it comma-separated (`--exclude 'slow/**,wip/**'`) or repeated.
 
+### Project file
+
+From 0.13.0 the command reads the project's `.xslt/scenarios.json` or `.zed/xslt.json`, the file that
+[xslt-tools](https://github.com/hutchkintoot/xslt-tools#running-transformations) and the XSpec language server
+use too, so that a run resolves the same catalogs as the editor:
+
+```jsonc
+{
+  "xspec": { "tests": "xspec" },             // the folder with the XSpec files
+  "catalogs": ["catalog.xml"],               // --catalog
+  "classpath": ["lib/my-functions.jar"],     // jars and class folders that hold the initializer
+  "initializer": "com.example.MyInitializer" // --initializer
+}
+```
+
+- Everything is optional, and comments are allowed. Paths are relative to the folder that holds `.xslt` or `.zed`.
+- The file is searched for in the project folder and then in the folders above it. The nearest one is used, and
+  the run prints which. In one folder, `.xslt/scenarios.json` wins.
+- An option replaces the file's value: `--catalog` its `catalogs`, `--initializer` its `initializer`, and a folder
+  after the options its `tests`.
+- Without `--catalog` and `catalogs`, the catalogs in `XML_CATALOG_FILES` are used, separated by `;` or spaces.
+- The initializer is the project's own code, and running the tests runs it.
+
+The Maven plugin does not read this file or `XML_CATALOG_FILES`: it is configured in the pom.
+
 ### Libraries, Saxon and XSpec versions for the command
 
 The `lib` folder holds the jars the command runs with. Change them to change what the plugin gets from its
 `<dependencies>`:
 
 - **Extension functions:** put the library's jar, and the jars it needs, in `lib` and name its initializer, for
-  example `--initializer org.docbook.xsltng.extensions.Register` with the DocBook xslTNG jar.
+  example `--initializer org.docbook.xsltng.extensions.Register` with the DocBook xslTNG jar. Or leave `lib` alone
+  and name both in the [project file](#project-file).
 - **Saxon 12:** replace `lib/Saxon-HE-13.x.jar` with `Saxon-HE-12.9.jar`.
 - **Saxon-PE or Saxon-EE:** replace the Saxon-HE jar with the PE or EE jar and give the licence with `--license`,
   or leave it where Saxon looks by itself. As in the plugin, only HE is tested.

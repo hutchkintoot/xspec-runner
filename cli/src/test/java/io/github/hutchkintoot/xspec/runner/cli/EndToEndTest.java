@@ -10,6 +10,8 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.stream.Stream;
 
+import javax.tools.ToolProvider;
+
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -112,6 +114,94 @@ class EndToEndTest {
     }
 
     @Test
+    void theProjectFilesCatalogs() throws IOException {
+        Path project = fixture("catalog");
+        write(project, ".zed/xslt.json", "{\"catalogs\": [\"catalog.xml\"]}");
+        MainTest.Run run = run("-C", project.toString());
+        assertEquals(0, run.code(), run.out());
+        assertTrue(run.out().contains("Project settings: " + project.resolve(".zed/xslt.json")), run.out());
+    }
+
+    @Test
+    void theProjectFilesClassPath() throws IOException {
+        Path project = tmp.resolve("extension");
+        // Compiled here, so that only the project's class path has it.
+        Path source = write(project, "java/ext/Init.java", """
+                package ext;
+                import net.sf.saxon.lib.*;
+                import net.sf.saxon.om.*;
+                import net.sf.saxon.value.*;
+                public class Init implements Initializer {
+                    public void initialize(net.sf.saxon.Configuration config) {
+                        config.registerExtensionFunction(new ExtensionFunctionDefinition() {
+                            public StructuredQName getFunctionQName() {
+                                return new StructuredQName("e", "urn:ext", "hello");
+                            }
+                            public SequenceType[] getArgumentTypes() { return new SequenceType[0]; }
+                            public SequenceType getResultType(SequenceType[] args) {
+                                return SequenceType.SINGLE_STRING;
+                            }
+                            public ExtensionFunctionCall makeCallExpression() {
+                                return new ExtensionFunctionCall() {
+                                    public Sequence call(net.sf.saxon.expr.XPathContext c, Sequence[] args) {
+                                        return new StringValue("hello");
+                                    }
+                                };
+                            }
+                        });
+                    }
+                }
+                """);
+        Path classes = Files.createDirectories(project.resolve("classes"));
+        assertEquals(0, ToolProvider.getSystemJavaCompiler().run(null, null, null, "-proc:none",
+                "-cp", System.getProperty("java.class.path"), "-d", classes.toString(), source.toString()));
+        write(project, "main.xsl", """
+                <xsl:stylesheet version="3.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:e="urn:ext">
+                  <xsl:template name="t"><xsl:sequence select="e:hello()"/></xsl:template>
+                </xsl:stylesheet>
+                """);
+        write(project, "tests/ext.xspec", """
+                <x:description xmlns:x="http://www.jenitennison.com/xslt/xspec" stylesheet="../main.xsl">
+                  <x:scenario label="the extension function">
+                    <x:call template="t"/>
+                    <x:expect label="answers" select="'hello'"/>
+                  </x:scenario>
+                </x:description>
+                """);
+        write(project, ".zed/xslt.json", """
+                {"classpath": ["classes"], "initializer": "ext.Init", "xspec": {"tests": "tests"}}
+                """);
+        MainTest.Run run = run("-C", project.toString());
+        assertEquals(0, run.code(), run.out() + run.err());
+        assertTrue(run.out().contains("Tests run: 1, Failures: 0, Errors: 0"), run.out());
+
+        write(project, ".zed/xslt.json", "{\"classpath\": [\"nope.jar\"], \"initializer\": \"ext.Init\"}");
+        run = run("-C", project.toString());
+        assertEquals(2, run.code(), run.out());
+        assertTrue(run.err().contains("Class path entry not found: " + project.resolve("nope.jar")), run.err());
+    }
+
+    @Test
+    void anotherLayoutIsSearchedWithoutBuildAndDependencyFolders() throws IOException {
+        Path project = fixture("simple-xslt");
+        Files.move(project.resolve("src/test/xspec"), project.resolve("src/specs"));
+        Files.delete(project.resolve("src/test"));
+        try (Stream<Path> specs = Files.walk(project.resolve("src/specs"))) {
+            for (Path spec : specs.filter(f -> f.toString().endsWith(".xspec")).toList()) {
+                Files.writeString(spec, Files.readString(spec).replace("../../main/", "../main/"));
+            }
+        }
+        for (String skipped : List.of("target/copy", "node_modules/lib", ".cache", "out/work")) {
+            write(project, skipped + "/broken.xspec", "not XML");
+        }
+        String[] all = {"-C", project.toString(), "--work-dir", "out/work"};
+        assertEquals(List.of("TEST-src.specs.hello.xml"), junitFiles(project, run(all)));
+        // The same report, not a second one, when the file is run by itself.
+        assertEquals(List.of("TEST-src.specs.hello.xml"),
+                junitFiles(project, run("-C", project.toString(), "src/specs/hello.xspec")));
+    }
+
+    @Test
     void noTests() throws IOException {
         MainTest.Run run = run("-C", tmp.toString());
         assertEquals(0, run.code());
@@ -133,6 +223,12 @@ class EndToEndTest {
 
     private MainTest.Run run(String... args) {
         return MainTest.Run.of(args);
+    }
+
+    private static Path write(Path project, String relative, String content) throws IOException {
+        Path file = project.resolve(relative);
+        Files.createDirectories(file.getParent());
+        return Files.writeString(file, content);
     }
 
     private int copies;
