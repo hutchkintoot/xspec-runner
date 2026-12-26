@@ -208,8 +208,10 @@ jobs:
         run: |
           sh cli/src/launcher/test.sh
           export XDG_DATA_HOME="$RUNNER_TEMP/data"
+          work="$XDG_DATA_HOME/zed/extensions/work/xspec"
+          mkdir -p "$work"
           for zip in cli/target/xspec-runner-*.zip; do
-            unzip -q "$zip" -d "$XDG_DATA_HOME/zed/extensions/work/xspec/$(basename "$zip" .zip)"
+            unzip -q "$zip" -d "$work/$(basename "$zip" .zip)"
           done
           cli/src/launcher/xspec-runner -C maven-plugin/src/it/simple-xslt
 
