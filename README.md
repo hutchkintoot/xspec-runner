@@ -375,6 +375,7 @@ xspec-runner tests                        # search tests/ instead of src/test/xs
 xspec-runner tests/orders.xspec           # run only these files
 xspec-runner -C ../project -o reports     # another project folder, reports in ../project/reports
 xspec-runner --scenario-at tests/orders.xspec:42   # only the scenario on (or around) line 42
+xspec-runner --init                       # write the project file, after asking
 xspec-runner --help                       # all options
 ```
 
@@ -452,6 +453,16 @@ use too, so that a run resolves the same catalogs as the editor:
   after the options its `tests`.
 - Without `--catalog` and `catalogs`, the catalogs in `XML_CATALOG_FILES` are used, separated by `;` or spaces.
 - The initializer is the project's own code, and running the tests runs it.
+
+**`xspec-runner --init`** writes the file for you. It looks at the project, shows what it found, and asks before it
+writes `.zed/xslt.json`, or adds to the project file that is there. Settings already in the file are not changed.
+
+- If a `pom.xml` in the project runs xspec-runner-maven-plugin, its test folder, catalogs and initializers are used,
+  with the jars of the plugin's dependencies from `~/.m2/repository` as the class path. It reads that file only:
+  what comes from a parent pom or a profile is left out, and it says so when a value cannot be worked out.
+- Otherwise it takes the folder that holds the XSpec files, and the XML catalogs it finds. If there are several
+  catalogs, it asks which ones the tests need.
+- `--yes` writes without asking, and leaves out what it would have to ask about.
 
 The Maven plugin does not read this file or `XML_CATALOG_FILES`: it is configured in the pom.
 

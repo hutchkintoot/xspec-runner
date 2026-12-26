@@ -1,7 +1,9 @@
 package io.github.hutchkintoot.xspec.runner.cli;
 
+import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.io.PrintWriter;
 import java.net.URL;
 import java.nio.file.Files;
@@ -157,6 +159,14 @@ public final class Main implements Callable<Integer> {
             description = "Use this unpacked XSpec distribution instead of the bundled XSpec ${xspec.version}.")
     Path xspecHome;
 
+    @Option(names = "--init",
+            description = "Instead of running tests, work out the project's settings (test folder, catalogs, "
+                    + "initializers) from its files, and write them to .zed/xslt.json after asking.")
+    boolean init;
+
+    @Option(names = {"-y", "--yes"}, description = "With --init: do not ask, and write what was found.")
+    boolean yes;
+
     @Option(names = {"-q", "--quiet"}, description = "Print only warnings and errors.")
     boolean quiet;
 
@@ -187,6 +197,9 @@ public final class Main implements Callable<Integer> {
     @Override
     public Integer call() {
         PrintWriter err = spec.commandLine().getErr();
+        if (init) {
+            return setUpProject(err);
+        }
         ConsoleLog log = new ConsoleLog(spec.commandLine().getOut(), quiet, debug);
         RunRequest request = request(log);
         RunSummary summary;
@@ -221,12 +234,34 @@ public final class Main implements Callable<Integer> {
         return OK;
     }
 
-    /** The run the options and the project file ask for. */
-    RunRequest request(RunLog log) {
+    private int setUpProject(PrintWriter err) {
+        if (!paths.isEmpty()) {
+            throw new ParameterException(spec.commandLine(),
+                    "--init takes no files or folders; name the project folder with -C");
+        }
+        Path base = baseFolder();
+        try {
+            // Not closed: it is the process's standard input.
+            BufferedReader in = new BufferedReader(new InputStreamReader(System.in));
+            return new ProjectSetup(base, Path.of(System.getProperty("user.home")), in, spec.commandLine().getOut(),
+                    yes).run();
+        } catch (IOException e) {
+            err.println("xspec-runner: " + e.getMessage());
+            return ERROR;
+        }
+    }
+
+    private Path baseFolder() {
         Path base = basedir.toAbsolutePath().normalize();
         if (!Files.isDirectory(base)) {
             throw new ParameterException(spec.commandLine(), "The base folder " + base + " does not exist");
         }
+        return base;
+    }
+
+    /** The run the options and the project file ask for. */
+    RunRequest request(RunLog log) {
+        Path base = baseFolder();
         ProjectConfig project;
         try {
             project = ProjectConfig.find(base);
