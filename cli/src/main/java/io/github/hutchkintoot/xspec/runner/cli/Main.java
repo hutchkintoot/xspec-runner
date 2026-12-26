@@ -8,10 +8,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Properties;
 import java.util.concurrent.Callable;
 
 import io.github.hutchkintoot.xspec.runner.RunException;
+import io.github.hutchkintoot.xspec.runner.RunLog;
 import io.github.hutchkintoot.xspec.runner.RunRequest;
 import io.github.hutchkintoot.xspec.runner.RunSummary;
 import io.github.hutchkintoot.xspec.runner.XSpecRunner;
@@ -35,7 +37,10 @@ import picocli.CommandLine.Spec;
                     + "results, HTML reports and, with --coverage, Cobertura XML coverage.",
             "",
             "Relative paths, in options too, are resolved against the base folder (-C, default: the current "
-                    + "folder). Options that take a list accept it comma-separated or repeated."},
+                    + "folder). Options that take a list accept it comma-separated or repeated.",
+            "",
+            "The project's .xslt/scenarios.json or .zed/xslt.json, in the base folder or above it, can name its "
+                    + "test folder, catalogs and Saxon initializers; options win over it."},
         exitCodeListHeading = "%nExit codes:%n",
         exitCodeList = {
             "0:All tests passed (or --ignore-failures was given), or there were no tests.",
@@ -51,7 +56,8 @@ public final class Main implements Callable<Integer> {
     CommandSpec spec;
 
     @Parameters(paramLabel = "PATH", arity = "0..*", description = {
-        "XSpec files to run, or one folder to search instead of src/test/xspec. Named files are run even if "
+        "XSpec files to run, or one folder to search. Default: the project file's test folder, else "
+                + "src/test/xspec, else the whole base folder. Named files are run even if "
                 + "the includes or excludes leave them out; files outside the test folder are named relative "
                 + "to the base folder."})
     List<Path> paths = new ArrayList<>();
@@ -125,12 +131,14 @@ public final class Main implements Callable<Integer> {
     List<String> coverageExcludes;
 
     @Option(names = "--catalog", paramLabel = "FILE", split = ",",
-            description = "XML catalog files used to resolve URIs in tests and stylesheets.")
+            description = "XML catalog files used to resolve URIs in tests and stylesheets. Default: the project "
+                    + "file's catalogs, else those in XML_CATALOG_FILES.")
     List<Path> catalogs;
 
     @Option(names = "--initializer", paramLabel = "CLASS", split = ",",
             description = "Saxon initializer classes (net.sf.saxon.lib.Initializer) to run before anything is "
-                    + "compiled. Put the jars that hold them in the lib folder.")
+                    + "compiled. Put the jars that hold them in the lib folder, or name them in the project "
+                    + "file's classpath. Default: the project file's initializer.")
     List<String> initializers;
 
     @Option(names = "--saxon-config", paramLabel = "FILE",
@@ -155,6 +163,9 @@ public final class Main implements Callable<Integer> {
     @Option(names = {"-X", "--debug"}, description = "Also print debug output.")
     boolean debug;
 
+    /** Where {@code XML_CATALOG_FILES} is read from. */
+    Map<String, String> env = System.getenv();
+
     public static void main(String[] args) {
         System.exit(run(new PrintWriter(System.out, true), new PrintWriter(System.err, true), args));
     }
@@ -176,8 +187,8 @@ public final class Main implements Callable<Integer> {
     @Override
     public Integer call() {
         PrintWriter err = spec.commandLine().getErr();
-        RunRequest request = request();
         ConsoleLog log = new ConsoleLog(spec.commandLine().getOut(), quiet, debug);
+        RunRequest request = request(log);
         RunSummary summary;
         try {
             summary = XSpecSession.run(request, log);
@@ -210,11 +221,20 @@ public final class Main implements Callable<Integer> {
         return OK;
     }
 
-    /** The run the options ask for. */
-    RunRequest request() {
+    /** The run the options and the project file ask for. */
+    RunRequest request(RunLog log) {
         Path base = basedir.toAbsolutePath().normalize();
         if (!Files.isDirectory(base)) {
             throw new ParameterException(spec.commandLine(), "The base folder " + base + " does not exist");
+        }
+        ProjectConfig project;
+        try {
+            project = ProjectConfig.find(base);
+        } catch (IOException e) {
+            throw new ParameterException(spec.commandLine(), e.getMessage());
+        }
+        if (project.file() != null) {
+            log.info("Project settings: " + project.file());
         }
         Path folder = null;
         List<Path> files = new ArrayList<>();
@@ -246,9 +266,23 @@ public final class Main implements Callable<Integer> {
                 files.add(at.file());
             }
         }
-        Path mavenTestDir = base.resolve("src/test/xspec");
-        Path testDir = folder != null ? folder
-                : files.stream().allMatch(f -> f.startsWith(mavenTestDir)) ? mavenTestDir : base;
+        Path projectTestDir = project.tests() != null ? project.tests() : base.resolve("src/test/xspec");
+        boolean wholeProject = false;
+        Path testDir;
+        if (folder != null) {
+            testDir = folder;
+        } else if (!files.isEmpty()) {
+            testDir = files.stream().allMatch(f -> f.startsWith(projectTestDir)) ? projectTestDir : base;
+        } else if (Files.isDirectory(projectTestDir)) {
+            testDir = projectTestDir;
+        } else if (project.tests() != null) {
+            throw new ParameterException(spec.commandLine(),
+                    "The test folder " + projectTestDir + " in " + project.file() + " does not exist");
+        } else {
+            // Files get the same ids as when they are named one by one, so both write the same reports.
+            testDir = base;
+            wholeProject = true;
+        }
         for (Path f : files) {
             if (!f.startsWith(testDir)) {
                 throw new ParameterException(spec.commandLine(), f + " is not in " + testDir
@@ -262,6 +296,7 @@ public final class Main implements Callable<Integer> {
                 : new XSpecSource.Resource(bundled, xspecVersion, "bundled XSpec " + xspecVersion);
         return RunRequest.builder(base, xspec)
                 .testSourceDirectory(testDir)
+                .wholeProject(wholeProject)
                 .includes(includes)
                 .excludes(excludes)
                 .test(test)
@@ -276,8 +311,9 @@ public final class Main implements Callable<Integer> {
                 .coverageSourceDirectories(coverageSourceDirectories)
                 .coverageIncludes(coverageIncludes)
                 .coverageExcludes(coverageExcludes)
-                .catalogs(catalogs)
-                .initializers(initializers)
+                .catalogs(catalogs != null ? catalogs : project.catalogs(env, base))
+                .initializers(initializers != null ? initializers : project.initializers())
+                .classpath(project.classpath())
                 .configurationFile(configurationFile)
                 .saxonEdition(saxonEdition)
                 .licenseFile(licenseFile)

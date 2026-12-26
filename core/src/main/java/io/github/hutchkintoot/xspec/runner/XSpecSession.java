@@ -64,7 +64,7 @@ public final class XSpecSession {
         List<XSpecTest> tests;
         try {
             tests = TestDiscovery.discover(testDir, request.includes(), request.excludes(), request.test(),
-                    request.files(), log::warn);
+                    request.files(), request.wholeProject() ? this::notSearched : null, log::warn);
         } catch (IllegalArgumentException e) {
             throw new RunException(e.getMessage(), e);
         } catch (IOException e) {
@@ -80,7 +80,8 @@ public final class XSpecSession {
         try {
             env = new SaxonEnvironment(xspec, new SaxonEnvironment.Settings(true, request.catalogs(),
                     request.initializers(), request.configurationFile(),
-                    SaxonEnvironment.Edition.parse(request.saxonEdition()), request.licenseFile()));
+                    SaxonEnvironment.Edition.parse(request.saxonEdition()), request.licenseFile(),
+                    request.classpath()));
         } catch (IllegalArgumentException e) {
             throw new RunException(e.getMessage(), e);
         } catch (SaxonApiException e) {
@@ -129,6 +130,13 @@ public final class XSpecSession {
         } finally {
             pool.shutdownNow();
         }
+    }
+
+    /** Folders of a project that hold no tests of its own: build output, dependencies and hidden folders. */
+    private boolean notSearched(Path dir) {
+        String name = dir.getFileName().toString();
+        return name.startsWith(".") || name.equals("target") || name.equals("node_modules")
+                || dir.equals(request.reportsDirectory()) || dir.equals(request.workDirectory());
     }
 
     private XSpecDistribution xspec(Path home) throws RunException {

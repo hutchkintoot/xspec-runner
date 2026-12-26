@@ -11,6 +11,8 @@ import java.util.Objects;
  * @param basedir                  the project folder: relative paths, the Cobertura source root and the paths
  *                                 shown in the HTML index are relative to it
  * @param testSourceDirectory      folder searched for XSpec files
+ * @param wholeProject             the test folder is a whole project: hidden folders, {@code target},
+ *                                 {@code node_modules} and the reports and work folders are not searched
  * @param includes                 globs of the files to run
  * @param excludes                 globs of files not to run
  * @param test                     names or globs that limit the run, empty for all
@@ -28,17 +30,19 @@ import java.util.Objects;
  * @param coverageExcludes         globs of stylesheets not to report
  * @param catalogs                 XML catalog files
  * @param initializers             class names of Saxon initializers
+ * @param classpath                jars and class folders the initializers are loaded from, besides the runner's own
  * @param configurationFile        a Saxon configuration file, or {@code null}
  * @param saxonEdition             {@code auto} or {@code HE}
  * @param licenseFile              the Saxon-PE/EE licence file, or {@code null}
  * @param xspec                    where XSpec comes from
  * @param toolVersion              the runner's version, written into the Cobertura report
  */
-public record RunRequest(Path basedir, Path testSourceDirectory, List<String> includes, List<String> excludes,
+public record RunRequest(Path basedir, Path testSourceDirectory, boolean wholeProject, List<String> includes,
+        List<String> excludes,
         List<String> test, List<Path> files, String threads, boolean failFast, Path reportsDirectory, Path workDirectory,
         boolean htmlReports, boolean measureTime, boolean coverage, List<Path> coverageSourceDirectories,
         List<String> coverageIncludes, List<String> coverageExcludes, List<Path> catalogs, List<String> initializers,
-        Path configurationFile, String saxonEdition, Path licenseFile, XSpecSource xspec, String toolVersion,
+        List<Path> classpath, Path configurationFile, String saxonEdition, Path licenseFile, XSpecSource xspec, String toolVersion,
         XSpecRunner.ScenarioAt scenarioAt) {
 
     public static final List<String> DEFAULT_INCLUDES = List.of("**/*.xspec");
@@ -64,6 +68,7 @@ public record RunRequest(Path basedir, Path testSourceDirectory, List<String> in
         coverageExcludes = coverageExcludes == null ? List.of() : List.copyOf(coverageExcludes);
         catalogs = catalogs == null ? List.of() : catalogs.stream().map(p -> resolve(base, p, null)).toList();
         initializers = initializers == null ? List.of() : List.copyOf(initializers);
+        classpath = classpath == null ? List.of() : classpath.stream().map(p -> resolve(base, p, null)).toList();
         configurationFile = configurationFile == null ? null : resolve(basedir, configurationFile, null);
         licenseFile = licenseFile == null ? null : resolve(basedir, licenseFile, null);
     }
@@ -82,6 +87,7 @@ public record RunRequest(Path basedir, Path testSourceDirectory, List<String> in
         private final Path basedir;
         private final XSpecSource xspec;
         private Path testSourceDirectory;
+        private boolean wholeProject;
         private List<String> includes;
         private List<String> excludes;
         private List<String> test;
@@ -98,6 +104,7 @@ public record RunRequest(Path basedir, Path testSourceDirectory, List<String> in
         private List<String> coverageExcludes;
         private List<Path> catalogs;
         private List<String> initializers;
+        private List<Path> classpath;
         private Path configurationFile;
         private String saxonEdition;
         private Path licenseFile;
@@ -110,6 +117,7 @@ public record RunRequest(Path basedir, Path testSourceDirectory, List<String> in
         }
 
         public Builder testSourceDirectory(Path v) { testSourceDirectory = v; return this; }
+        public Builder wholeProject(boolean v) { wholeProject = v; return this; }
         public Builder includes(List<String> v) { includes = v; return this; }
         public Builder excludes(List<String> v) { excludes = v; return this; }
         public Builder test(List<String> v) { test = v; return this; }
@@ -126,6 +134,7 @@ public record RunRequest(Path basedir, Path testSourceDirectory, List<String> in
         public Builder coverageExcludes(List<String> v) { coverageExcludes = v; return this; }
         public Builder catalogs(List<Path> v) { catalogs = v; return this; }
         public Builder initializers(List<String> v) { initializers = v; return this; }
+        public Builder classpath(List<Path> v) { classpath = v; return this; }
         public Builder configurationFile(Path v) { configurationFile = v; return this; }
         public Builder saxonEdition(String v) { saxonEdition = v; return this; }
         public Builder licenseFile(Path v) { licenseFile = v; return this; }
@@ -133,9 +142,10 @@ public record RunRequest(Path basedir, Path testSourceDirectory, List<String> in
         public Builder scenarioAt(XSpecRunner.ScenarioAt v) { scenarioAt = v; return this; }
 
         public RunRequest build() {
-            return new RunRequest(basedir, testSourceDirectory, includes, excludes, test, files, threads, failFast,
+            return new RunRequest(basedir, testSourceDirectory, wholeProject, includes, excludes, test, files, threads, failFast,
                     reportsDirectory, workDirectory, htmlReports, measureTime, coverage, coverageSourceDirectories,
-                    coverageIncludes, coverageExcludes, catalogs, initializers, configurationFile, saxonEdition,
+                    coverageIncludes, coverageExcludes, catalogs, initializers, classpath,
+                    configurationFile, saxonEdition,
                     licenseFile, xspec, toolVersion, scenarioAt);
         }
     }
